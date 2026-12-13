@@ -2,7 +2,7 @@
 
 Desktop Clock shows your local date and time directly on the wallpaper. Drag the clock into place, then click through it to use the desktop. It runs offline as a menu bar app with no account or third-party runtime dependencies.
 
-- Choose a weekday-first **Stencil** face, a time-first **Editorial** face or a single-line **Compact** face.
+- Choose **Orbit** for geometric weekday lettering, **Stencil** for cutout capitals, **Editorial** for a large serif time or **Compact** for a single line.
 - Pick small, medium or large text in white or black.
 - Place one clock on any connected display and restore its settings on the next launch.
 
@@ -45,7 +45,7 @@ You can also double-click **Desktop Clock.app** in `target` after building. Quit
 | The clock is hidden or hard to see | Open **Edit Clock**, reset the position and choose a contrasting text color. |
 | Setup appears again | Missing, invalid or unreadable preferences trigger first setup. Check the settings file and its permissions. |
 | Saving fails | Check write access to the settings directory. Choose **Retry** to save again or **Cancel** to return to the previous state. |
-| Weekday letters look different in another language | Stencil cuts apply only to ASCII weekdays. Other scripts retain the full glyphs. |
+| Weekday letters look different in another language | Orbit uses custom outlines for supported capitals, including all English and German weekdays. If a letter is unavailable, the whole weekday uses the standard font. Stencil cuts apply only to ASCII weekdays. |
 
 Preferences live in `~/Library/Application Support/DesktopClock/settings`. To start fresh, quit the app, move that file to a backup location and reopen the app. To uninstall, quit and remove the app bundle. Keep the settings file if you want to reuse your layout.
 
@@ -54,6 +54,7 @@ Preferences live in `~/Library/Application Support/DesktopClock/settings`. To st
 | File | Responsibility |
 | --- | --- |
 | [Rust core](src/main.rs) | Settings validation and storage, face rows, sizing, bounds, minute timing and unit tests |
+| [Orbit lettering](src/Orbit.h) | Scalable weekday outlines cached until the label or face changes |
 | [AppKit integration](src/Clock.m) | Native windows, menu, keyboard and mouse input, accessibility, localized text, drawing and system notifications |
 | [Cargo manifest](Cargo.toml) and [lockfile](Cargo.lock) | Package metadata, release optimization and locked dependency versions |
 | [Build script](build.rs) | Compile Objective-C with Clang and link AppKit, Foundation and CoreGraphics into the Rust executable |
@@ -74,7 +75,7 @@ Run `cargo test --locked` with Cargo on PATH or use `./build.sh`. Six tests cove
 
 Check these behaviors on macOS before release.
 
-- Verify all three faces on light and dark wallpapers, with long weekday names and both time formats.
+- Verify all four faces on light and dark wallpapers, with long weekday names and both time formats.
 - Test each corner, arrow keys, Cancel, click-through and relaunch. Check that the restored center is within one point on unchanged displays.
 - Move between displays, disconnect and reconnect, and change resolution. Check Spaces and Show Desktop.
 - Check midnight, daylight-saving changes, manual clock changes and wake. Aim to display the correct time within one second.
@@ -88,7 +89,7 @@ Quit other copies and build the release executable first. For a 30-minute Stenci
 ./measure-idle.sh 0 1800 120
 ```
 
-The arguments specify the face (0 Stencil, 1 Editorial, 2 Compact), measurement duration and warm-up duration, both in seconds. The defaults are `0 120 120`.
+The arguments specify the face (0 Stencil, 1 Editorial, 2 Compact, 3 Orbit), measurement duration and warm-up duration, both in seconds. The defaults are `0 120 120`.
 
 The script starts a temporary clock with isolated preferences in `target/idle.*`. It samples cumulative CPU time with `ps` and reads the current and lifetime peak physical footprint with `vmmap`. It stops only the temporary clock and leaves its directory in the ignored build output.
 

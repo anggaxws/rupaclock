@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 face=${1:-0}
 duration=${2:-120}
 warmup=${3:-120}
-case "$face" in 0|1|2) ;; *) echo "Use face 0, 1 or 2" >&2; exit 1;; esac
+case "$face" in 0|1|2|3) ;; *) echo "Use face 0, 1, 2 or 3" >&2; exit 1;; esac
 for n in "$duration" "$warmup"; do
     case "$n" in ''|*[!0-9]*) exit 1;; esac
     test "$n" -gt 0

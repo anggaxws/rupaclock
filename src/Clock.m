@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import "Orbit.h"
 
 // Rust ABI. All model calls are synchronous on the main thread.
 typedef struct { uint32_t display, face, size, color; double x,y; } Settings;
@@ -43,6 +44,8 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
 @property(copy) NSArray<NSNumber *> *positions;
 @property NSSize natural;
 @property BOOL stencil;
+@property(strong) NSBezierPath *orbit;
+@property(copy) NSString *orbitLabel;
 @property(copy) void (^moveCenter)(NSPoint);
 @property NSPoint offset;
 @end
@@ -72,6 +75,12 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     [self setAccessibilityRole:NSAccessibilityStaticTextRole];
     [self setAccessibilityLabel:[NSString stringWithFormat:@"%@, %@",full,time]];
     NSMutableArray *rows=[NSMutableArray array], *positions=[NSMutableArray array];
+    // Reuse the weekday outline between minute changes.
+    NSString *label=s.face==3 ? strings[0] : nil;
+    if (label!=self.orbitLabel && ![label isEqualToString:self.orbitLabel]) {
+        self.orbitLabel=label;
+        self.orbit=label ? orbitWeekday(label) : nil;
+    }
     double width=0, height=6;
     Line l;
     for (unsigned i=0; face_line(s.face,i,&l); i++) {
@@ -85,7 +94,7 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
         height+=l.gap;
         [positions addObject:@(height)];
         [rows addObject:row];
-        width=MAX(width,ceil(row.size.width));
+        width=MAX(width,ceil(i==0 && self.orbit ? NSWidth(self.orbit.bounds) : row.size.width));
         height+=ceil(row.size.height);
     }
     self.rows=rows;
@@ -101,6 +110,16 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     for (NSUInteger i=0;i<self.rows.count;i++) {
         NSAttributedString *row=self.rows[i];
         CGFloat x=(self.natural.width-row.size.width)/2, y=[self.positions[i] doubleValue];
+        if (i==0 && self.orbit) {
+            NSRect bounds=self.orbit.bounds;
+            CGContextSaveGState(ctx);
+            CGContextTranslateCTM(ctx,self.natural.width/2-NSMidX(bounds),y+row.size.height/2-NSMidY(bounds));
+            NSColor *ink=[row attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:NULL];
+            [ink setFill];
+            [self.orbit fill];
+            CGContextRestoreGState(ctx);
+            continue;
+        }
         [row drawAtPoint:NSMakePoint(x,y)];
         // Cut alternating bridges through Latin capitals only. Leave other scripts intact.
         if (i || !self.stencil || ![row.string canBeConvertedToEncoding:NSASCIIStringEncoding]) continue;
@@ -240,14 +259,14 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     [panel.contentView addSubview:title];
     NSSegmentedControl *picker=[NSSegmentedControl segmentedControlWithLabels:options
         trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(change:)];
-    picker.frame=NSMakeRect(88,y,270,30);
+    picker.frame=NSMakeRect(88,y,322,30);
     picker.segmentDistribution=NSSegmentDistributionFillEqually;
     [picker setAccessibilityLabel:label];
     [panel.contentView addSubview:picker];
     return picker;
 }
 - (void)setupPanel {
-    panel=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,380,292)
+    panel=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,432,292)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
     panel.title=@"Desktop Clock";
     panel.delegate=self;
@@ -257,14 +276,14 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     hint.textColor=NSColor.secondaryLabelColor;
     hint.frame=NSMakeRect(22,254,340,20);
     [panel.contentView addSubview:hint];
-    face=[self picker:@"Face" options:@[@"Stencil",@"Editorial",@"Compact"] y:213];
+    face=[self picker:@"Face" options:@[@"Stencil",@"Editorial",@"Compact",@"Orbit"] y:213];
     size=[self picker:@"Size" options:@[@"Small",@"Medium",@"Large"] y:173];
     color=[self picker:@"Text" options:@[@"White",@"Black"] y:133];
     showMenuIcon=[NSButton checkboxWithTitle:@"Show clock icon in menu bar" target:nil action:NULL];
     showMenuIcon.frame=NSMakeRect(20,96,238,24);
     [panel.contentView addSubview:showMenuIcon];
     NSButton *quit=[NSButton buttonWithTitle:@"Quit App" target:NSApp action:@selector(terminate:)];
-    quit.frame=NSMakeRect(269,91,95,34);
+    quit.frame=NSMakeRect(321,91,95,34);
     [panel.contentView addSubview:quit];
     NSTextField *restore=[NSTextField labelWithString:@"Reopen Desktop Clock in Finder to edit or quit."];
     restore.font=[NSFont systemFontOfSize:NSFont.smallSystemFontSize];
@@ -275,8 +294,8 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     NSButton *cancel=[NSButton buttonWithTitle:@"Cancel" target:self action:@selector(cancel:)];
     NSButton *done=[NSButton buttonWithTitle:@"Done" target:self action:@selector(done:)];
     reset.frame=NSMakeRect(14,14,132,34);
-    cancel.frame=NSMakeRect(192,14,84,34);
-    done.frame=NSMakeRect(278,14,84,34);
+    cancel.frame=NSMakeRect(244,14,84,34);
+    done.frame=NSMakeRect(330,14,84,34);
     done.keyEquivalent=@"\r";
     cancel.keyEquivalent=@"\033";
     for (NSButton *button in @[reset,cancel,done]) [panel.contentView addSubview:button];

@@ -40,7 +40,7 @@ impl Settings {
             y: fields.next()?.parse().ok()?,
         };
         (fields.next().is_none()
-            && s.face < 3
+            && (s.face as usize) < FACES.len()
             && s.size < 3
             && s.color < 2
             && s.x.is_finite()
@@ -126,14 +126,16 @@ const fn line(source: u32, points: f64, gap: f64, tracking: f64) -> Line {
         tracking,
     }
 }
+const WEEKDAY: &[Line] = &[
+    line(0, 52., 0., 5.),
+    line(1, 20., 6., 0.6),
+    line(2, 14., 6., 0.7),
+];
 const FACES: &[&[Line]] = &[
-    &[
-        line(0, 52., 0., 5.),
-        line(1, 20., 6., 0.6),
-        line(2, 14., 6., 0.7),
-    ],
+    WEEKDAY,
     &[line(3, 62., 0., 0.), line(4, 17., 3., 0.4)],
     &[line(5, 24., 0., 0.4)],
+    WEEKDAY,
 ];
 
 #[no_mangle]
@@ -165,8 +167,11 @@ mod tests {
     };
     #[test]
     fn settings_round_trip() {
-        assert_eq!(Settings::decode(&S.encode()), Some(S));
-        for bad in ["", "1 2 3 1 0 0 0", "1 2 0 1 0 NaN 0", "2 2 0 1 0 0 0"] {
+        for face in 0..FACES.len() as u32 {
+            let settings = Settings { face, ..S };
+            assert_eq!(Settings::decode(&settings.encode()), Some(settings));
+        }
+        for bad in ["", "1 2 4 1 0 0 0", "1 2 0 1 0 NaN 0", "2 2 0 1 0 0 0"] {
             assert_eq!(Settings::decode(bad), None);
         }
     }
@@ -215,7 +220,10 @@ mod tests {
     #[test]
     fn faces_match_native_rows() {
         let mut row = line(0, 0., 0., 0.);
-        for (face, sources) in [vec![0, 1, 2], vec![3, 4], vec![5]].iter().enumerate() {
+        for (face, sources) in [vec![0, 1, 2], vec![3, 4], vec![5], vec![0, 1, 2]]
+            .iter()
+            .enumerate()
+        {
             for (i, source) in sources.iter().enumerate() {
                 assert!(face_line(face as u32, i as u32, &mut row));
                 assert_eq!(row.source, *source);
