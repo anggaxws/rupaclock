@@ -132,13 +132,28 @@ static BOOL enabled(Layout layout, NSInteger index) {
     return (layout.visible & (1u<<index))!=0;
 }
 
+@interface WidgetRow : NSObject
+@property(strong) NSButton *show, *reset;
+@property(strong) NSPopUpButton *style, *size, *color;
+@end
+
+@implementation WidgetRow
+- (void)configure:(Settings)s visible:(BOOL)visible {
+    self.show.state=visible;
+    [self.style selectItemAtIndex:s.face];
+    [self.size selectItemAtIndex:s.size];
+    [self.color selectItemAtIndex:s.color];
+    self.style.enabled=self.size.enabled=self.color.enabled=self.reset.enabled=visible;
+}
+@end
+
 @interface Clock : NSObject <NSApplicationDelegate,NSWindowDelegate> {
     PreviewWindow *windows[WidgetCount];
     WidgetView *views[WidgetCount];
     NSPanel *panel;
     NSStatusItem *status;
-    NSButton *showMenuIcon,*visibleButton,*doneButton;
-    NSSegmentedControl *widget,*face,*size,*color;
+    NSButton *showMenuIcon,*doneButton;
+    NSArray<WidgetRow *> *rows;
     NSTimer *timer;
     NSDate *nextDay;
     CFRunLoopSourceRef powerSource;
@@ -233,39 +248,34 @@ static void powerChanged(void *context) {
 }
 - (void)sleep:(id)sender { sleeping=YES; [self refresh:nil]; }
 - (void)wake:(id)sender { sleeping=NO; [self refresh:nil]; }
-- (void)select:(NSInteger)i {
-    widget.selectedSegment=i;
-    visibleButton.title=[NSString stringWithFormat:@"Show %@ on desktop",[widget labelForSegment:i]];
-    visibleButton.state=enabled(draft,i);
-    face.enabled=i==ClockSlot;
-    face.selectedSegment=draft.widgets[ClockSlot].face;
-    size.selectedSegment=draft.widgets[i].size;
-    color.selectedSegment=draft.widgets[i].color;
+- (void)syncRows {
+    for (NSInteger i=0;i<WidgetCount;i++)
+        [rows[i] configure:draft.widgets[i] visible:enabled(draft,i)];
     doneButton.enabled=draft.visible!=0;
     doneButton.toolTip=draft.visible?nil:@"Show at least one widget to save.";
-    if (editing && enabled(draft,i)) [windows[i] orderFront:nil];
 }
-- (void)change:(id)sender {
-    NSInteger i=widget.selectedSegment;
-    if (sender==widget) { [self select:i]; return; }
-    Settings *s=&draft.widgets[i];
-    if (sender==visibleButton) {
-        if (visibleButton.state==NSControlStateValueOn) draft.visible|=1u<<i;
+- (void)change:(NSControl *)sender {
+    NSInteger i=sender.tag;
+    WidgetRow *row=rows[i];
+    if (sender==row.show) {
+        if (row.show.state==NSControlStateValueOn) draft.visible|=1u<<i;
         else draft.visible&=~(1u<<i);
+        [self syncRows];
         [self displayLayout];
-        [self select:i];
-        return;
+    } else {
+        Settings *s=&draft.widgets[i];
+        s->face=row.style.indexOfSelectedItem;
+        s->size=row.size.indexOfSelectedItem;
+        s->color=row.color.indexOfSelectedItem;
+        if ([self active:i]) [self update:i date:NSDate.date];
     }
-    if (i==ClockSlot) s->face=face.selectedSegment;
-    s->size=size.selectedSegment;
-    s->color=color.selectedSegment;
-    if ([self active:i]) [self update:i date:NSDate.date];
+    [windows[i] orderFront:nil];
 }
-- (void)reset:(id)sender {
-    NSInteger i=widget.selectedSegment;
+- (void)reset:(NSButton *)sender {
+    NSInteger i=sender.tag;
     draft.widgets[i]=centered(draft.widgets[i],NSScreen.screens.firstObject);
     [self refresh:nil];
-    [self select:i];
+    [windows[i] orderFront:nil];
 }
 - (void)ensureWindow:(NSInteger)i {
     if (windows[i]) return;
@@ -285,7 +295,6 @@ static void powerChanged(void *context) {
     window.contentView=view;
     __weak Clock *owner=self;
     view.moveCenter=^(NSPoint p){ [owner move:i to:p]; };
-    view.selectWidget=^{ [owner select:i]; };
     windows[i]=window;
     views[i]=view;
 }
@@ -360,7 +369,7 @@ static void powerChanged(void *context) {
         [self displayLayout];
         NSInteger first=0;
         while (first<WidgetCount-1 && !enabled(draft,first)) first++;
-        [self select:first];
+        [self syncRows];
         NSRect area=hostScreen(draft.widgets[first]).visibleFrame;
         NSRect f=panel.frame;
         f.origin=NSMakePoint(NSMidX(area)-NSWidth(f)/2,NSMinY(area)+20);
@@ -371,64 +380,89 @@ static void powerChanged(void *context) {
     [NSApp activateIgnoringOtherApps:YES];
     [panel makeKeyAndOrderFront:nil];
 }
-- (NSSegmentedControl *)picker:(NSString *)label options:(NSArray *)options y:(CGFloat)y {
-    NSTextField *title=[NSTextField labelWithString:label];
-    title.frame=NSMakeRect(22,y+3,64,22);
-    [panel.contentView addSubview:title];
-    NSSegmentedControl *picker=[NSSegmentedControl segmentedControlWithLabels:options
-        trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(change:)];
-    picker.frame=NSMakeRect(88,y,322,30);
-    picker.segmentDistribution=NSSegmentDistributionFillEqually;
+- (NSPopUpButton *)picker:(NSString *)label options:(NSArray *)options frame:(NSRect)frame slot:(NSInteger)i {
+    NSPopUpButton *picker=[[NSPopUpButton alloc] initWithFrame:frame pullsDown:NO];
+    [picker addItemsWithTitles:options];
+    picker.tag=i;
+    picker.target=self;
+    picker.action=@selector(change:);
     [picker setAccessibilityLabel:label];
     [panel.contentView addSubview:picker];
     return picker;
 }
 - (void)setupPanel {
-    panel=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,432,370)
+    panel=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,534,322)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
     panel.title=@"RupaClock";
     panel.delegate=self;
     panel.hidesOnDeactivate=NO;
     panel.level=NSFloatingWindowLevel+1;
-    NSTextField *hint=[NSTextField labelWithString:@"Drag a widget to move it. Keep at least one visible."];
+    NSTextField *hint=[NSTextField labelWithString:@"Check the widgets you want, then drag each one into place."];
     hint.textColor=NSColor.secondaryLabelColor;
-    hint.frame=NSMakeRect(22,334,395,20);
+    hint.frame=NSMakeRect(20,284,500,20);
     [panel.contentView addSubview:hint];
-    widget=[self picker:@"Widget" options:@[@"Clock",@"Calendar",@"Battery"] y:294];
-    visibleButton=[NSButton checkboxWithTitle:@"Show Clock on desktop" target:self action:@selector(change:)];
-    visibleButton.frame=NSMakeRect(88,258,322,25);
-    [panel.contentView addSubview:visibleButton];
-    face=[self picker:@"Face" options:@[@"Stencil",@"Editorial",@"Compact",@"Orbit"] y:213];
-    size=[self picker:@"Size" options:@[@"Small",@"Medium",@"Large"] y:173];
-    color=[self picker:@"Text" options:@[@"White",@"Black"] y:133];
+    NSArray *headers=@[@"Show",@"Style",@"Size",@"Text",@"Position"];
+    CGFloat columns[]={20,134,249,351,441};
+    for (NSInteger j=0;j<headers.count;j++) {
+        NSTextField *header=[NSTextField labelWithString:headers[j]];
+        header.font=[NSFont systemFontOfSize:12 weight:NSFontWeightSemibold];
+        header.frame=NSMakeRect(columns[j],252,88,18);
+        [panel.contentView addSubview:header];
+    }
+    NSArray *names=@[@"Clock",@"Calendar",@"Battery"];
+    NSArray *styles=@[@[@"Stencil",@"Editorial",@"Compact",@"Orbit"],
+                      @[@"Month",@"Week",@"Today"],@[@"Classic",@"Ring",@"Compact"]];
+    NSMutableArray *controls=[NSMutableArray array];
+    for (NSInteger i=0;i<WidgetCount;i++) {
+        WidgetRow *row=[WidgetRow new];
+        CGFloat y=215-i*40;
+        NSString *name=names[i];
+        row.show=[NSButton checkboxWithTitle:name target:self action:@selector(change:)];
+        row.show.tag=i;
+        row.show.frame=NSMakeRect(18,y+3,108,23);
+        [panel.contentView addSubview:row.show];
+        row.style=[self picker:[name stringByAppendingString:@" style"] options:styles[i]
+                         frame:NSMakeRect(127,y,107,28) slot:i];
+        row.size=[self picker:[name stringByAppendingString:@" size"] options:@[@"Small",@"Medium",@"Large"]
+                        frame:NSMakeRect(242,y,94,28) slot:i];
+        row.color=[self picker:[name stringByAppendingString:@" text color"] options:@[@"White",@"Black"]
+                         frame:NSMakeRect(344,y,82,28) slot:i];
+        row.reset=[NSButton buttonWithTitle:@"Reset" target:self action:@selector(reset:)];
+        row.reset.tag=i;
+        row.reset.frame=NSMakeRect(434,y-1,86,32);
+        row.reset.toolTip=[NSString stringWithFormat:@"Center %@ on the primary display",name];
+        [row.reset setAccessibilityLabel:row.reset.toolTip];
+        [panel.contentView addSubview:row.reset];
+        [controls addObject:row];
+    }
+    rows=controls;
     showMenuIcon=[NSButton checkboxWithTitle:@"Show clock icon in menu bar" target:nil action:NULL];
     showMenuIcon.frame=NSMakeRect(20,96,238,24);
     [panel.contentView addSubview:showMenuIcon];
     NSButton *quit=[NSButton buttonWithTitle:@"Quit App" target:NSApp action:@selector(terminate:)];
-    quit.frame=NSMakeRect(321,91,95,34);
+    quit.frame=NSMakeRect(423,91,95,34);
     [panel.contentView addSubview:quit];
     NSTextField *restore=[NSTextField labelWithString:@"Reopen RupaClock in Finder to edit or quit."];
     restore.font=[NSFont systemFontOfSize:NSFont.smallSystemFontSize];
     restore.textColor=NSColor.secondaryLabelColor;
     restore.frame=NSMakeRect(22,68,340,20);
     [panel.contentView addSubview:restore];
-    NSButton *reset=[NSButton buttonWithTitle:@"Reset Position" target:self action:@selector(reset:)];
     NSButton *cancel=[NSButton buttonWithTitle:@"Cancel" target:self action:@selector(cancel:)];
     NSButton *done=[NSButton buttonWithTitle:@"Done" target:self action:@selector(done:)];
-    reset.frame=NSMakeRect(14,14,132,34);
-    cancel.frame=NSMakeRect(244,14,84,34);
-    done.frame=NSMakeRect(330,14,84,34);
+    cancel.frame=NSMakeRect(338,14,84,34);
+    done.frame=NSMakeRect(432,14,84,34);
     doneButton=done;
     done.keyEquivalent=@"\r";
     cancel.keyEquivalent=@"\033";
-    for (NSButton *button in @[reset,cancel,done]) [panel.contentView addSubview:button];
+    for (NSButton *button in @[cancel,done]) [panel.contentView addSubview:button];
 }
 - (NSEvent *)key:(NSEvent *)event {
     if (!editing || panel.attachedSheet) return event;
     if (event.keyCode==53) { [self cancel:nil]; return nil; }
-    NSInteger i=widget.selectedSegment;
+    NSInteger i=0;
+    while (i<WidgetCount && !windows[i].isKeyWindow) i++;
+    if (i==WidgetCount) return event;
     PreviewWindow *window=windows[i];
-    if (!window.isKeyWindow) return event;
     NSPoint p=NSMakePoint(NSMidX(window.frame),NSMidY(window.frame));
     switch(event.keyCode) {
         case 36: [self done:nil]; return nil;

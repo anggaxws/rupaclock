@@ -2,15 +2,15 @@
 
 *Time, beautifully simple.*
 
-RupaClock puts a clock, monthly calendar and battery indicator on your Mac wallpaper. Pick the widgets you want and drag each into place. Saved widgets let clicks pass through to the desktop. It runs offline as a menu bar app with no account or third-party runtime dependencies.
+RupaClock puts a clock, calendar and battery indicator on your Mac wallpaper. Pick the widgets you want and drag each into place. Saved widgets let clicks pass through to the desktop. It runs offline as a menu bar app with no account or third-party runtime dependencies.
 
-[**Download RupaClock for Mac (.dmg)**](https://github.com/anggaxws/rupaclock/releases/download/v1.1.0/RupaClock-1.1.0.dmg) · [Release notes and checksum](https://github.com/anggaxws/rupaclock/releases/tag/v1.1.0)
+[**Download RupaClock for Mac (.dmg)**](https://github.com/anggaxws/rupaclock/releases/download/v1.1.1/RupaClock-1.1.1.dmg) · [Release notes and checksum](https://github.com/anggaxws/rupaclock/releases/tag/v1.1.1)
 
-![A July calendar with the 24th highlighted, an Orbit clock and a battery charging at 78%](assets/rupaclock.png)
+![A weekly calendar, Orbit clock and battery ring showing 78%](assets/rupaclock.png)
 
 - Choose **Orbit** for geometric lettering across the weekday, date and time, **Stencil** for cutout capitals, **Editorial** for a large serif time or **Compact** for a single line.
 - Pick small, medium or large text in white or black.
-- Place each widget on any connected display. RupaClock remembers visibility, position, size and color separately.
+- Place each widget on any connected display. RupaClock remembers visibility, style, position, size and color separately.
 - See today highlighted on a calendar that follows your Mac’s first day of the week. No calendar account or event access is required.
 - See your Mac’s internal battery percentage and whether it is charging, plugged in, fully charged or running on battery.
 
@@ -28,17 +28,25 @@ The same download works with Apple silicon and Intel Macs targeting macOS 11 or 
 
 On first launch, only the clock is enabled. Upgrading from 1.0 keeps your clock settings. Choose **Edit Widgets** from the menu bar or reopen RupaClock in Finder to enable the other widgets.
 
-<img src="assets/clock-settings.png" width="432" alt="RupaClock editor showing Clock, Calendar and Battery tabs, visibility, face, size and color controls">
+<img src="assets/clock-settings.png" width="534" alt="Independent Show, Style, Size, Text and Reset controls for each widget">
 
-1. Select **Clock**, **Calendar** or **Battery**. Check **Show … on desktop** to display the selected widget. To use the calendar or battery alone, enable it and clear the clock checkbox.
-2. Choose a size and text color. The **Face** selector applies to the clock only.
-3. Drag any visible widget to move it. Click it and use the arrow keys to nudge it one point at a time. **Reset Position** centers the selected widget on the primary display.
+1. Check only the widgets you want. For a clock alone, check **Clock** and clear **Calendar** and **Battery**. You can also use Calendar or Battery alone.
+2. In each checked row, choose a **Style**, **Size** and **Text** color. Hiding a widget preserves those choices and its position for next time.
+3. Drag any visible widget to move it. Click it and use the arrow keys to nudge it one point at a time. **Reset** centers only the widget in that row on the primary display.
 4. Keep at least one widget visible. Choose **Done** or press Return to save the whole layout. Escape, **Cancel** or closing the panel discards pending changes. Canceling first setup hides the unsaved preview.
 5. Choose **Quit RupaClock** in the menu bar or **Quit App** in the editor to stop all widgets. Quitting discards pending changes.
 
+### Widget styles
+
+| Widget | Styles |
+| --- | --- |
+| Clock | **Stencil** and **Orbit** emphasize the weekday, **Editorial** features large serif numerals, and **Compact** uses one line. |
+| Calendar | **Month** shows the full grid, **Week** shows the current seven-day row across month boundaries, and **Today** emphasizes the date. |
+| Battery | **Classic** pairs a battery icon with the percentage, **Ring** uses a circular gauge, and **Compact** puts the percentage and power status on one line. |
+
 ## How it works
 
-The clock follows system language, time zone and time format. One timer schedules the next minute change. When only the calendar needs time updates, the timer waits for local midnight. The calendar displays the current month only. It never reads events.
+The clock follows system language, time zone and time format. One timer schedules the next minute change. When only the calendar needs time updates, the timer waits for local midnight. All three calendar styles follow the local date without reading events.
 
 The battery widget listens for macOS power notifications while enabled. Battery-only mode uses no app timer. RupaClock stops monitoring power when you hide Battery and pauses updates during display sleep. It refreshes after wake and relevant system changes.
 
@@ -105,7 +113,7 @@ Rust starts AppKit through `run_clock`. The app delegate holds separate saved an
 
 The version 2 settings file begins with the format version and a visibility mask. Add 1 for Clock, 2 for Calendar and 4 for Battery. The next three lines are version 1 records in that order. RupaClock reads a standalone version 1 record as a clock-only layout and upgrades the file on the next save. Back up the settings file before saving if you plan to downgrade.
 
-Each version 1 settings record contains seven whitespace-separated fields in order. They are the version, display ID, face index, size index, color index and center coordinates X and Y in points relative to the display origin. Size indices 0–2 select small, medium and large. Colors 0 and 1 select white and black. Saving writes a temporary file before renaming it over the previous record.
+Each version 1 settings record contains seven whitespace-separated fields in order. They are the version, display ID, widget-specific style index, size index, color index and center coordinates X and Y in points relative to the display origin. Size indices 0–2 select small, medium and large. Colors 0 and 1 select white and black. Saving writes a temporary file before renaming it over the previous record.
 
 When changing the Rust interface, keep the C declarations and Rust field order and widths aligned. Adding a face also requires updating the settings validator, native picker, localized row mapping, tests and measurement script.
 
@@ -113,7 +121,7 @@ When changing the Rust interface, keep the C declarations and Rust field order a
 
 Run `cargo test --locked` with Cargo on PATH or use `./build.sh`. Eight Rust tests cover clock-only upgrades, all seven visibility combinations, settings round trips and malformed input, edge clamping, long weekdays, all size options, face row mapping and minute boundaries. The build script also runs [native Orbit tests](tests/orbit.m) for English and German weekday and month names, separators, 12-hour and 24-hour times, digit spacing and unsupported text.
 
-Run [the widget integration test](tests/widgets.sh) with `./tests/widgets.sh` in a logged-in Mac session. It briefly opens native windows with isolated settings. It checks leap day, battery states, clock-only upgrades, independent sizing and visibility, save and cancel, sleep and timer behavior.
+Run [the widget integration test](tests/widgets.sh) with `./tests/widgets.sh` in a logged-in Mac session. It briefly opens native windows with isolated settings. It checks leap day, battery states, clock-only upgrades, all seven visibility combinations, independent styles, week boundaries, save and cancel, sleep and timer behavior.
 
 Check these behaviors on macOS before release.
 

@@ -5,7 +5,7 @@
 @interface WidgetView : NSView
 @property NSSize natural;
 @property(copy) void (^moveCenter)(NSPoint);
-@property(copy) void (^selectWidget)(void);
+@property uint32_t style;
 @property NSPoint offset;
 @property(strong) NSColor *ink;
 - (void)prepare:(Settings)s date:(NSDate *)date;
@@ -16,7 +16,6 @@
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (void)mouseDown:(NSEvent *)event {
-    self.selectWidget();
     [self.window makeKeyAndOrderFront:nil];
     NSPoint p=NSEvent.mouseLocation;
     self.offset=NSMakePoint(p.x-NSMidX(self.window.frame),p.y-NSMidY(self.window.frame));
@@ -26,6 +25,7 @@
     self.moveCenter(NSMakePoint(p.x-self.offset.x,p.y-self.offset.y));
 }
 - (void)prepare:(Settings)s date:(NSDate *)date {
+    self.style=s.face;
     self.ink=s.color?NSColor.blackColor:NSColor.whiteColor;
     [self setAccessibilityElement:YES];
     [self setAccessibilityRole:NSAccessibilityStaticTextRole];
@@ -49,8 +49,11 @@ static void drawLabel(NSString *text, NSPoint center, CGFloat maxWidth, NSFont *
     CGContextRestoreGState(ctx);
 }
 
+enum { MonthGrid, WeekStrip, TodayCard };
+enum { ClassicBattery, RingBattery, CompactBattery };
+
 @interface MonthView : WidgetView
-@property(copy) NSString *title;
+@property(copy) NSString *title, *weekday;
 @property(copy) NSArray<NSString *> *labels;
 @property NSInteger firstColumn, days, today;
 @end
@@ -59,23 +62,51 @@ static void drawLabel(NSString *text, NSPoint center, CGFloat maxWidth, NSFont *
 - (void)prepare:(Settings)s date:(NSDate *)date {
     [super prepare:s date:date];
     NSCalendar *calendar=NSCalendar.currentCalendar;
-    NSDate *first=nil;
-    [calendar rangeOfUnit:NSCalendarUnitMonth startDate:&first interval:NULL forDate:date];
-    self.firstColumn=([calendar component:NSCalendarUnitWeekday fromDate:first]+7-calendar.firstWeekday)%7;
-    self.days=[calendar rangeOfUnit:NSCalendarUnitDay inUnit:NSCalendarUnitMonth forDate:date].length;
-    self.today=[calendar component:NSCalendarUnitDay fromDate:date];
     self.title=formatted(date,@"yMMMM");
+    [self setAccessibilityLabel:[@"Calendar, " stringByAppendingString:formatted(date,@"EEEEyMMMMd")]];
+    if (self.style==TodayCard) {
+        self.weekday=formatted(date,@"EEEE");
+        self.labels=@[formatted(date,@"d")];
+        self.natural=NSMakeSize(190,138);
+        return;
+    }
+    NSDate *first=nil;
+    if (self.style==WeekStrip) {
+        NSInteger column=([calendar component:NSCalendarUnitWeekday fromDate:date]+7-calendar.firstWeekday)%7;
+        first=[calendar dateByAddingUnit:NSCalendarUnitDay value:-column toDate:date options:0];
+        self.firstColumn=0;
+        self.days=7;
+        self.today=column+1;
+        self.title=formatted(date,@"EEEEMMMd");
+        self.natural=NSMakeSize(252,96);
+    } else {
+        [calendar rangeOfUnit:NSCalendarUnitMonth startDate:&first interval:NULL forDate:date];
+        self.firstColumn=([calendar component:NSCalendarUnitWeekday fromDate:first]+7-calendar.firstWeekday)%7;
+        self.days=[calendar rangeOfUnit:NSCalendarUnitDay inUnit:NSCalendarUnitMonth forDate:date].length;
+        self.today=[calendar component:NSCalendarUnitDay fromDate:date];
+        self.natural=NSMakeSize(252,238);
+    }
     NSArray *symbols=calendar.veryShortStandaloneWeekdaySymbols;
     NSMutableArray *labels=[NSMutableArray array];
     for (NSInteger i=0;i<7;i++) [labels addObject:symbols[(calendar.firstWeekday-1+i)%7]];
-    for (NSInteger day=1;day<=self.days;day++)
-        [labels addObject:[NSNumberFormatter localizedStringFromNumber:@(day) numberStyle:NSNumberFormatterNoStyle]];
+    for (NSInteger day=1;day<=self.days;day++) {
+        NSInteger number=day;
+        if (self.style==WeekStrip) {
+            NSDate *cell=[calendar dateByAddingUnit:NSCalendarUnitDay value:day-1 toDate:first options:0];
+            number=[calendar component:NSCalendarUnitDay fromDate:cell];
+        }
+        [labels addObject:[NSNumberFormatter localizedStringFromNumber:@(number) numberStyle:NSNumberFormatterNoStyle]];
+    }
     self.labels=labels;
-    self.natural=NSMakeSize(252,238);
-    [self setAccessibilityLabel:[@"Calendar, " stringByAppendingString:formatted(date,@"EEEEyMMMMd")]];
 }
 - (void)drawRect:(NSRect)dirty {
     [self startDrawing];
+    if (self.style==TodayCard) {
+        drawLabel(self.weekday,NSMakePoint(95,16),178,[NSFont systemFontOfSize:17 weight:NSFontWeightSemibold],self.ink);
+        drawLabel(self.labels.firstObject,NSMakePoint(95,65),178,[NSFont systemFontOfSize:72 weight:NSFontWeightBold],self.ink);
+        drawLabel(self.title,NSMakePoint(95,119),178,[NSFont systemFontOfSize:16 weight:NSFontWeightMedium],self.ink);
+        return;
+    }
     drawLabel(self.title,NSMakePoint(126,19),236,[NSFont systemFontOfSize:20 weight:NSFontWeightBold],self.ink);
     NSFont *small=[NSFont systemFontOfSize:12 weight:NSFontWeightSemibold];
     NSFont *numbers=[NSFont monospacedDigitSystemFontOfSize:15 weight:NSFontWeightMedium];
@@ -135,24 +166,51 @@ static NSDictionary *internalBattery(void) {
 }
 - (void)prepare:(Settings)s date:(NSDate *)date {
     [super prepare:s date:date];
-    self.natural=NSMakeSize(184,68);
     [self readPower:internalBattery()];
+    if (self.percent<0) self.natural=NSMakeSize(184,40);
+    else if (self.style==RingBattery) self.natural=NSMakeSize(144,144);
+    else if (self.style==CompactBattery) self.natural=NSMakeSize(204,38);
+    else self.natural=NSMakeSize(184,68);
 }
 - (void)drawRect:(NSRect)dirty {
     [self startDrawing];
-    if (self.percent>=0) {
-        [self.ink setStroke];
-        [self.ink setFill];
-        NSBezierPath *outline=[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(17,12,56,26) xRadius:6 yRadius:6];
-        outline.lineWidth=2;
-        [outline stroke];
-        [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(76,20,3,10) xRadius:1.5 yRadius:1.5] fill];
-        if (self.percent>0)
-            [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(21,16,48*self.percent/100.,18) xRadius:3 yRadius:3] fill];
-        drawLabel([NSString stringWithFormat:@"%ld%%",(long)self.percent],NSMakePoint(129,24),85,
-            [NSFont monospacedDigitSystemFontOfSize:30 weight:NSFontWeightSemibold],self.ink);
+    NSString *level=[NSString stringWithFormat:@"%ld%%",(long)self.percent];
+    if (self.percent<0) {
+        drawLabel(self.state,NSMakePoint(92,20),178,[NSFont systemFontOfSize:14 weight:NSFontWeightMedium],self.ink);
+        return;
     }
-    drawLabel(self.state,NSMakePoint(92,self.percent<0?34:54),178,
+    if (self.style==RingBattery) {
+        CGContextRef ctx=NSGraphicsContext.currentContext.CGContext;
+        CGContextSetLineWidth(ctx,8);
+        CGContextSetLineCap(ctx,kCGLineCapRound);
+        [[self.ink colorWithAlphaComponent:0.22] setStroke];
+        CGContextStrokeEllipseInRect(ctx,CGRectMake(10,10,124,124));
+        if (self.percent>0) {
+            [self.ink setStroke];
+            CGContextAddArc(ctx,72,72,62,-M_PI_2,2*M_PI*self.percent/100.-M_PI_2,0);
+            CGContextStrokePath(ctx);
+        }
+        drawLabel(level,NSMakePoint(72,63),106,[NSFont monospacedDigitSystemFontOfSize:33 weight:NSFontWeightBold],self.ink);
+        drawLabel(self.state,NSMakePoint(72,91),100,[NSFont systemFontOfSize:13 weight:NSFontWeightMedium],self.ink);
+        return;
+    }
+    if (self.style==CompactBattery) {
+        NSString *summary=[NSString stringWithFormat:@"%@  ·  %@",level,self.state];
+        drawLabel(summary,NSMakePoint(102,19),194,[NSFont systemFontOfSize:18 weight:NSFontWeightSemibold],self.ink);
+        return;
+    }
+
+    [self.ink setStroke];
+    [self.ink setFill];
+    NSBezierPath *outline=[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(17,12,56,26) xRadius:6 yRadius:6];
+    outline.lineWidth=2;
+    [outline stroke];
+    [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(76,20,3,10) xRadius:1.5 yRadius:1.5] fill];
+    if (self.percent>0)
+        [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(21,16,48*self.percent/100.,18) xRadius:3 yRadius:3] fill];
+    drawLabel(level,NSMakePoint(129,24),85,
+        [NSFont monospacedDigitSystemFontOfSize:30 weight:NSFontWeightSemibold],self.ink);
+    drawLabel(self.state,NSMakePoint(92,54),178,
         [NSFont systemFontOfSize:14 weight:NSFontWeightMedium],self.ink);
 }
 @end

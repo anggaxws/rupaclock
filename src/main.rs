@@ -84,6 +84,10 @@ impl Layout {
             Settings::decode(lines.next()?)?,
             Settings::decode(lines.next()?)?,
         ];
+        // Calendar and Battery each have three styles, Clock has four.
+        if widgets[1].face >= 3 || widgets[2].face >= 3 {
+            return None;
+        }
         lines.next().is_none().then_some(Self { widgets, visible })
     }
     fn encode(self) -> String {
@@ -233,11 +237,13 @@ mod tests {
                 widgets: [
                     S,
                     Settings {
+                        face: 1,
                         x: 30.,
                         size: 2,
                         ..S
                     },
                     Settings {
+                        face: 2,
                         display: 22,
                         color: 1,
                         ..S
@@ -246,6 +252,14 @@ mod tests {
             };
             assert_eq!(Layout::decode(&layout.encode()), Some(layout));
             assert!(Layout::decode(&format!("{}extra", layout.encode())).is_none());
+        }
+        for i in [1, 2] {
+            let mut bad = Layout {
+                widgets: [S; 3],
+                visible: 1,
+            };
+            bad.widgets[i].face = 3;
+            assert!(Layout::decode(&bad.encode()).is_none());
         }
         for mask in [0, 8] {
             assert!(Layout::decode(

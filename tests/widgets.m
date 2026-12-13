@@ -39,6 +39,15 @@ static void checkMonth(void) {
     assert(v.firstColumn==(5+7-cal.firstWeekday)%7);
     [v prepare:(Settings){0} date:[cal dateByAddingUnit:NSCalendarUnitDay value:1 toDate:leap options:0]];
     assert(v.days==31 && v.today==1);
+    [v prepare:(Settings){.face=WeekStrip} date:leap];
+    assert(v.labels.count==14 && v.days==7);
+    for (NSInteger i=0;i<7;i++) {
+        NSDate *day=[cal dateByAddingUnit:NSCalendarUnitDay value:i+1-v.today toDate:leap options:0];
+        NSInteger n=[cal component:NSCalendarUnitDay fromDate:day];
+        assert([v.labels[7+i] isEqual:[NSNumberFormatter localizedStringFromNumber:@(n) numberStyle:NSNumberFormatterNoStyle]]);
+    }
+    [v prepare:(Settings){.face=TodayCard} date:leap];
+    assert(v.labels.count==1 && v.weekday.length>0);
 }
 int main(void) {
     @autoreleasepool {
@@ -51,36 +60,64 @@ int main(void) {
         [c applicationDidFinishLaunching:[NSNotification notificationWithName:NSApplicationDidFinishLaunchingNotification object:NSApp]];
         assert(preview(ClockView.class).ignoresMouseEvents && !preview(MonthView.class));
         [c edit:nil];
-        NSButton *show=[c valueForKey:@"visibleButton"];
-        NSSegmentedControl *size=[c valueForKey:@"size"];
-        assert(show && size);
-        [c select:CalendarSlot];
-        [show performClick:nil];
+        NSArray<WidgetRow *> *rows=[c valueForKey:@"rows"];
+        WidgetRow *clock=rows[ClockSlot], *calendar=rows[CalendarSlot], *battery=rows[BatterySlot];
+        assert(clock.show.state && !calendar.show.state && !battery.show.state);
+        assert(clock.style.numberOfItems==4 && calendar.style.numberOfItems==3 && battery.style.numberOfItems==3);
+        assert(!calendar.style.enabled && !battery.style.enabled);
+        [calendar.show performClick:nil];
         assert(preview(MonthView.class) && !preview(MonthView.class).ignoresMouseEvents);
-        size.selectedSegment=2;
-        [c change:size];
-        [c select:BatterySlot];
-        [show performClick:nil];
+        [calendar.style selectItemAtIndex:WeekStrip];
+        [calendar.size selectItemAtIndex:2];
+        [c change:calendar.style];
+        [battery.show performClick:nil];
+        [battery.style selectItemAtIndex:RingBattery];
+        [battery.color selectItemAtIndex:1];
+        [c change:battery.style];
         assert(preview(BatteryView.class));
         [c done:nil];
         Layout layout={0};
         assert(load_settings(&layout) && layout.visible==7);
         assert(layout.widgets[CalendarSlot].size==2 && layout.widgets[ClockSlot].face==3);
+        assert(layout.widgets[CalendarSlot].face==WeekStrip && layout.widgets[BatterySlot].face==RingBattery);
         assert(preview(BatteryView.class).ignoresMouseEvents);
         [c edit:nil];
-        [c select:ClockSlot];
-        [show performClick:nil];
+        [clock.show performClick:nil];
         assert(!preview(ClockView.class));
         NSTimer *midnight=[c valueForKey:@"timer"];
         assert(midnight && [midnight.fireDate isEqual:[c valueForKey:@"nextDay"]]);
-        [c select:CalendarSlot];
-        [show performClick:nil];
+        [calendar.show performClick:nil];
         assert(![c valueForKey:@"timer"]);
-        [c select:BatterySlot];
-        [show performClick:nil];
+        [battery.show performClick:nil];
         assert(![[c valueForKey:@"doneButton"] isEnabled]);
         [c cancel:nil];
         assert(preview(ClockView.class) && preview(MonthView.class) && preview(BatteryView.class));
+        for (unsigned mask=1;mask<=7;mask++) {
+            [c edit:nil];
+            for (int i=0;i<3;i++) {
+                if (rows[i].show.state!=((mask>>i)&1)) [rows[i].show performClick:nil];
+            }
+            [c done:nil];
+            assert(load_settings(&layout) && layout.visible==mask);
+            assert(layout.widgets[ClockSlot].face==3 && layout.widgets[ClockSlot].size==1);
+            assert(layout.widgets[CalendarSlot].face==WeekStrip && layout.widgets[CalendarSlot].size==2);
+            assert(layout.widgets[BatterySlot].face==RingBattery && layout.widgets[BatterySlot].color==1);
+            assert(!!preview(ClockView.class)==!!(mask&1));
+            assert(!!preview(MonthView.class)==!!(mask&2));
+            assert(!!preview(BatteryView.class)==!!(mask&4));
+        }
+        [c edit:nil];
+        [calendar.style selectItemAtIndex:TodayCard];
+        [c change:calendar.style];
+        [battery.style selectItemAtIndex:CompactBattery];
+        [c change:battery.style];
+        assert(((MonthView *)preview(MonthView.class).contentView).style==TodayCard);
+        assert(((BatteryView *)preview(BatteryView.class).contentView).style==CompactBattery);
+        [c cancel:nil];
+        [c edit:nil];
+        assert(calendar.style.indexOfSelectedItem==WeekStrip);
+        assert(battery.style.indexOfSelectedItem==RingBattery);
+        [c cancel:nil];
         [c sleep:nil];
         assert(![c valueForKey:@"timer"]);
         [c wake:nil];
