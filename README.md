@@ -128,3 +128,7 @@ The script starts a temporary clock with isolated preferences in `target/idle.*`
 The sample covered 65 seconds after a 120-second warm-up with the editor closed. A separate first-run process peaked at 62.8M. Short samples have limited CPU precision, and lifetime peaks include startup. These figures do not establish battery life or performance across all faces.
 
 For release validation, run each face three times for 30 minutes on battery with a static wallpaper and one display. Record hardware, macOS version, brightness and power mode. Use Instruments to inspect wakeups, energy impact, post-warm-up memory and WindowServer activity. Compare against equal-duration runs with the app closed. The full benchmark and multi-display checks remain pending.
+
+## License
+
+Released under the [MIT License](LICENSE).
