@@ -10,14 +10,14 @@ cargo test --locked
 clang -fobjc-arc -framework AppKit -framework Foundation tests/orbit.m -o target/test-orbit
 target/test-orbit
 cargo build --locked --release
-app="target/Desktop Clock.app"
+app="target/RupaClock.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" target/Clock.iconset
 clang -fobjc-arc -framework AppKit -framework Foundation -framework CoreGraphics packaging/icon.m -o target/make-icon
 target/make-icon
 iconutil -c icns target/Clock.iconset -o "$app/Contents/Resources/Clock.icns"
 cp Info.plist "$app/Contents/"
-cp target/release/desktop-clock "$app/Contents/MacOS/desktop-clock.new"
-mv -f "$app/Contents/MacOS/desktop-clock.new" "$app/Contents/MacOS/desktop-clock"
+cp target/release/rupaclock "$app/Contents/MacOS/rupaclock.new"
+mv -f "$app/Contents/MacOS/rupaclock.new" "$app/Contents/MacOS/rupaclock"
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"

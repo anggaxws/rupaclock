@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "desktop-clock"
-version = "0.1.0"
+name = "rupaclock"
+version = "1.0.0"

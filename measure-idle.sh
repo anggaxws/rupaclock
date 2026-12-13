@@ -15,7 +15,7 @@ settings="$workspace/Library/Application Support/DesktopClock"
 mkdir -p "$settings"
 # An unknown display ID triggers the center-of-main-display fallback.
 echo "1 0 $face 1 0 0 0" > "$settings/settings"
-HOME="$workspace" target/release/desktop-clock &
+HOME="$workspace" target/release/rupaclock &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 trap 'exit 1' INT TERM

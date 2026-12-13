@@ -1,10 +1,12 @@
-# Desktop Clock for macOS
+# RupaClock for macOS
 
-Desktop Clock shows your local date and time directly on the wallpaper. Drag the clock into place, then click through it to use the desktop. It runs offline as a menu bar app with no account or third-party runtime dependencies.
+*Time, beautifully simple.*
 
-[**Download Desktop Clock for Mac (.dmg)**](https://github.com/anggaxws/mac-clock-widget/releases/download/v0.1.0/Desktop-Clock-0.1.0-universal.dmg) · [Release notes and checksum](https://github.com/anggaxws/mac-clock-widget/releases/tag/v0.1.0)
+RupaClock shows your local date and time directly on the wallpaper. Drag the clock into place, then click through it to use the desktop. It runs offline as a menu bar app with no account or third-party runtime dependencies.
 
-![Orbit showing the weekday, date and time in white over a mountain wallpaper](assets/desktop-clock.png)
+[**Download RupaClock for Mac (.dmg)**](https://github.com/anggaxws/rupaclock/releases/download/v1.0.0/RupaClock-1.0.0.dmg) · [Release notes and checksum](https://github.com/anggaxws/rupaclock/releases/tag/v1.0.0)
+
+![Orbit preview showing white geometric lettering over a mountain landscape](assets/rupaclock.png)
 
 - Choose **Orbit** for geometric lettering across the weekday, date and time, **Stencil** for cutout capitals, **Editorial** for a large serif time or **Compact** for a single line.
 - Pick small, medium or large text in white or black.
@@ -14,9 +16,9 @@ Desktop Clock shows your local date and time directly on the wallpaper. Drag the
 
 The same download works with Apple silicon and Intel Macs targeting macOS 11 or later. No Rust installation or Terminal commands are needed.
 
-1. Open the downloaded DMG. If Desktop Clock is already running, quit it first.
-2. Drag **Desktop Clock** onto the **Applications** shortcut and eject the disk image.
-3. Launch **Desktop Clock** from Applications. Choose a face, drag the clock into place and click **Done**.
+1. Open the downloaded DMG. Quit any running copy of RupaClock or its predecessor, Desktop Clock.
+2. Drag **RupaClock** onto the **Applications** shortcut and eject the disk image.
+3. Launch **RupaClock** from Applications. Choose a face, drag the clock into place and click **Done**.
 
 **First launch** — This build is ad hoc signed and has no Apple notarization. If macOS says it cannot verify the developer, confirm you downloaded the official release. Only if you trust the app, follow [Apple’s guidance](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**.
 
@@ -28,18 +30,18 @@ During editing the preview sits above ordinary windows. Once saved, it moves beh
 
 ## Place and edit the clock
 
-<img src="assets/clock-settings.png" width="449" alt="Desktop Clock settings with Orbit, medium size, white text and the menu bar icon selected">
+<img src="assets/clock-settings.png" width="432" alt="RupaClock settings with Orbit, medium size, white text and the menu bar icon selected">
 
 1. On first launch, select the face, size and color. The desktop preview updates as you make changes.
 2. Drag the clock itself to move it. Click the preview and use the arrow keys to adjust its center one point at a time. **Reset Position** centers it on the primary display.
 3. Choose **Done** or press Return to save. To discard changes, press Escape, choose **Cancel** or close the panel. Canceling the initial setup hides the unsaved preview.
-4. To edit again, choose **Edit Clock** from the clock icon in the menu bar or reopen the running app. Choose **Quit Desktop Clock** to stop it. Quitting discards pending edits.
+4. To edit again, choose **Edit Clock** from the clock icon in the menu bar or reopen the running app. Choose **Quit RupaClock** to stop it. Quitting discards pending edits.
 
 ## Hide the menu bar icon
 
-Desktop Clock already stays out of the Dock. To hide its menu bar icon too, open **Edit Clock**, clear **Show clock icon in menu bar** and choose **Done**. The desktop clock keeps running. The app remembers your choice in macOS preferences across launches.
+RupaClock already stays out of the Dock. To hide its menu bar icon too, open **Edit Clock**, clear **Show clock icon in menu bar** and choose **Done**. The desktop clock keeps running. The app remembers your choice in macOS preferences across launches.
 
-To restore the icon, double-click **Desktop Clock.app** in Finder while the clock is running, check the box and choose **Done**. You can also choose **Quit App** directly in the editor. Cancel leaves the icon unchanged.
+To restore the icon, double-click **RupaClock.app** in Finder while the clock is running, check the box and choose **Done**. You can also choose **Quit App** directly in the editor. Cancel leaves the icon unchanged.
 
 ## Build and launch
 
@@ -47,12 +49,12 @@ On a Mac with Xcode Command Line Tools and stable Rust installed, run these comm
 
 ```sh
 ./build.sh
-open "target/Desktop Clock.app"
+open "target/RupaClock.app"
 ```
 
 The script uses the project-local Rust toolchain in `.tools/cargo/bin` if present, otherwise Cargo on your PATH. It runs the tests, builds an optimized executable for the current Mac, assembles the bundle, validates its property list and verifies the ad hoc signature.
 
-You can also double-click **Desktop Clock.app** in `target` after building. Quit the old copy before testing a rebuild. The deployment target is macOS 11. Testing so far covers one Apple silicon Mac. The local bundle has no Developer ID signature or notarization.
+You can also double-click **RupaClock.app** in `target` after building. Quit the old copy before testing a rebuild. The deployment target is macOS 11. Testing so far covers one Apple silicon Mac. The local bundle has no Developer ID signature or notarization.
 
 ### Build a universal DMG
 
@@ -74,7 +76,7 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin
 | Saving fails | Check write access to the settings directory. Choose **Retry** to save again or **Cancel** to return to the previous state. |
 | Weekday letters look different in another language | Orbit covers English and German weekdays and months, digits 0–9, AM/PM and common separators. If a character is unavailable, only that row uses the standard font. Stencil cuts apply only to ASCII weekdays. |
 
-Preferences live in `~/Library/Application Support/DesktopClock/settings`. To start fresh, quit the app, move that file to a backup location and reopen the app. To uninstall, quit and remove the app bundle. Keep the settings file if you want to reuse your layout.
+RupaClock keeps the original Desktop Clock settings directory so upgrades preserve your face and placement. Preferences live in `~/Library/Application Support/DesktopClock/settings`. To start fresh, quit the app, move that file to a backup location and reopen the app. To uninstall, quit and remove the app bundle. Keep the settings file if you want to reuse your layout.
 
 ## Technical reference
 

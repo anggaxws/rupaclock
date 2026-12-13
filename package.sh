@@ -14,11 +14,11 @@ for arch in aarch64 x86_64; do
     cargo build --locked --release --target "$arch-apple-darwin"
 done
 stage=$(mktemp -d "$PWD/target/package.XXXXXXXX")
-app="$stage/Desktop Clock.app"
-ditto "target/Desktop Clock.app" "$app"
-bin="$app/Contents/MacOS/desktop-clock"
-lipo -create target/aarch64-apple-darwin/release/desktop-clock \
-    target/x86_64-apple-darwin/release/desktop-clock -output "$bin"
+app="$stage/RupaClock.app"
+ditto "target/RupaClock.app" "$app"
+bin="$app/Contents/MacOS/rupaclock"
+lipo -create target/aarch64-apple-darwin/release/rupaclock \
+    target/x86_64-apple-darwin/release/rupaclock -output "$bin"
 verify_universal() {
     archs=$(lipo -archs "$1")
     echo "Architectures: $archs"
@@ -30,15 +30,15 @@ verify_universal "$bin"
 codesign --force --sign - "$app"
 codesign --verify --strict --all-architectures "$app"
 ln -s /Applications "$stage/Applications"
-name="Desktop-Clock-$version-universal.dmg"
-hdiutil create -ov -format UDZO -fs HFS+ -volname "Desktop Clock" -srcfolder "$stage" "target/$name"
+name="RupaClock-$version.dmg"
+hdiutil create -ov -format UDZO -fs HFS+ -volname "RupaClock" -srcfolder "$stage" "target/$name"
 hdiutil verify "target/$name"
 mount=$(mktemp -d "$PWD/target/mount.XXXXXXXX")
 hdiutil attach -nobrowse -readonly -mountpoint "$mount" "target/$name"
 trap 'hdiutil detach "$mount"' EXIT
 test "$(readlink "$mount/Applications")" = /Applications
-codesign --verify --strict --all-architectures "$mount/Desktop Clock.app"
-verify_universal "$mount/Desktop Clock.app/Contents/MacOS/desktop-clock"
+codesign --verify --strict --all-architectures "$mount/RupaClock.app"
+verify_universal "$mount/RupaClock.app/Contents/MacOS/rupaclock"
 hdiutil detach "$mount"
 trap - EXIT
 cd target

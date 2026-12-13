@@ -271,7 +271,7 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
 - (void)setupPanel {
     panel=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,432,292)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
-    panel.title=@"Desktop Clock";
+    panel.title=@"RupaClock";
     panel.delegate=self;
     panel.hidesOnDeactivate=NO;
     panel.level=NSFloatingWindowLevel+1;
@@ -288,7 +288,7 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     NSButton *quit=[NSButton buttonWithTitle:@"Quit App" target:NSApp action:@selector(terminate:)];
     quit.frame=NSMakeRect(321,91,95,34);
     [panel.contentView addSubview:quit];
-    NSTextField *restore=[NSTextField labelWithString:@"Reopen Desktop Clock in Finder to edit or quit."];
+    NSTextField *restore=[NSTextField labelWithString:@"Reopen RupaClock in Finder to edit or quit."];
     restore.font=[NSFont systemFontOfSize:NSFont.smallSystemFontSize];
     restore.textColor=NSColor.secondaryLabelColor;
     restore.frame=NSMakeRect(22,68,340,20);
@@ -321,11 +321,11 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
     status=[NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
-    status.button.image=[NSImage imageWithSystemSymbolName:@"clock" accessibilityDescription:@"Desktop Clock"];
+    status.button.image=[NSImage imageWithSystemSymbolName:@"clock" accessibilityDescription:@"RupaClock"];
     NSMenu *menu=[NSMenu new];
     [menu addItemWithTitle:@"Edit Clock…" action:@selector(edit:) keyEquivalent:@""].target=self;
     [menu addItem:NSMenuItem.separatorItem];
-    [menu addItemWithTitle:@"Quit Desktop Clock" action:@selector(terminate:) keyEquivalent:@"q"];
+    [menu addItemWithTitle:@"Quit RupaClock" action:@selector(terminate:) keyEquivalent:@"q"];
     status.menu=menu;
     window=[[PreviewWindow alloc] initWithContentRect:NSMakeRect(0,0,100,100)
         styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
@@ -350,7 +350,13 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     [center addObserver:self selector:@selector(wake:) name:NSWorkspaceScreensDidWakeNotification object:nil];
     [center addObserver:self selector:@selector(wake:) name:NSWorkspaceDidWakeNotification object:nil];
     configured=load_settings(&saved);
-    status.visible=!configured || ![NSUserDefaults.standardUserDefaults boolForKey:@"HideMenuIcon"];
+    // Keep the menu preference when upgrading from the old bundle identifier.
+    NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+    if (configured && ![defaults objectForKey:@"HideMenuIcon"]) {
+        NSNumber *hidden=[defaults persistentDomainForName:@"local.desktop-clock.widget"][@"HideMenuIcon"];
+        if (hidden) [defaults setBool:hidden.boolValue forKey:@"HideMenuIcon"];
+    }
+    status.visible=!configured || ![defaults boolForKey:@"HideMenuIcon"];
     if (configured) [self showDesktopClock]; else [self edit:nil];
 }
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)flag {
