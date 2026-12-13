@@ -1,0 +1,91 @@
+// Run this in a logged-in macOS session using tests/widgets.sh.
+// Link to the actual Rust layout codec, with an isolated home for the test process.
+#import "../src/Clock.m"
+#include <assert.h>
+
+static NSWindow *preview(Class cls) {
+    for (NSWindow *w in NSApp.windows)
+        if (w.visible && [w.contentView isKindOfClass:cls]) return w;
+    return nil;
+}
+static void checkBattery(void) {
+    BatteryView *v=[BatteryView new];
+    [v readPower:nil];
+    assert(v.percent==-1);
+    NSMutableDictionary *input=[@{@kIOPSCurrentCapacityKey:@39,@kIOPSMaxCapacityKey:@50,
+        @kIOPSIsChargingKey:@YES} mutableCopy];
+    [v readPower:input];
+    assert(v.percent==78 && [v.state isEqual:@"Charging"]);
+    input[@kIOPSIsChargingKey]=@NO;
+    [v readPower:input];
+    assert([v.state isEqual:@"On battery"]);
+    input[@kIOPSPowerSourceStateKey]=@kIOPSACPowerValue;
+    [v readPower:input];
+    assert([v.state isEqual:@"Plugged in"]);
+    input[@kIOPSCurrentCapacityKey]=@50;
+    [v readPower:input];
+    assert(v.percent==100 && [v.state isEqual:@"Fully charged"]);
+    input[@kIOPSMaxCapacityKey]=@0;
+    [v readPower:input];
+    assert(v.percent==-1);
+}
+static void checkMonth(void) {
+    MonthView *v=[MonthView new];
+    NSCalendar *cal=NSCalendar.currentCalendar;
+    if (![cal.calendarIdentifier isEqual:NSCalendarIdentifierGregorian]) return;
+    NSDate *leap=[cal dateWithEra:1 year:2024 month:2 day:29 hour:12 minute:0 second:0 nanosecond:0];
+    [v prepare:(Settings){0} date:leap];
+    assert(v.days==29 && v.today==29 && v.labels.count==36);
+    assert(v.firstColumn==(5+7-cal.firstWeekday)%7);
+    [v prepare:(Settings){0} date:[cal dateByAddingUnit:NSCalendarUnitDay value:1 toDate:leap options:0]];
+    assert(v.days==31 && v.today==1);
+}
+int main(void) {
+    @autoreleasepool {
+        assert(strstr(getenv("HOME"),"/target/widget-test."));
+        [NSApplication sharedApplication];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+        checkBattery();
+        checkMonth();
+        Clock *c=[Clock new];
+        [c applicationDidFinishLaunching:[NSNotification notificationWithName:NSApplicationDidFinishLaunchingNotification object:NSApp]];
+        assert(preview(ClockView.class).ignoresMouseEvents && !preview(MonthView.class));
+        [c edit:nil];
+        NSButton *show=[c valueForKey:@"visibleButton"];
+        NSSegmentedControl *size=[c valueForKey:@"size"];
+        assert(show && size);
+        [c select:CalendarSlot];
+        [show performClick:nil];
+        assert(preview(MonthView.class) && !preview(MonthView.class).ignoresMouseEvents);
+        size.selectedSegment=2;
+        [c change:size];
+        [c select:BatterySlot];
+        [show performClick:nil];
+        assert(preview(BatteryView.class));
+        [c done:nil];
+        Layout layout={0};
+        assert(load_settings(&layout) && layout.visible==7);
+        assert(layout.widgets[CalendarSlot].size==2 && layout.widgets[ClockSlot].face==3);
+        assert(preview(BatteryView.class).ignoresMouseEvents);
+        [c edit:nil];
+        [c select:ClockSlot];
+        [show performClick:nil];
+        assert(!preview(ClockView.class));
+        NSTimer *midnight=[c valueForKey:@"timer"];
+        assert(midnight && [midnight.fireDate isEqual:[c valueForKey:@"nextDay"]]);
+        [c select:CalendarSlot];
+        [show performClick:nil];
+        assert(![c valueForKey:@"timer"]);
+        [c select:BatterySlot];
+        [show performClick:nil];
+        assert(![[c valueForKey:@"doneButton"] isEnabled]);
+        [c cancel:nil];
+        assert(preview(ClockView.class) && preview(MonthView.class) && preview(BatteryView.class));
+        [c sleep:nil];
+        assert(![c valueForKey:@"timer"]);
+        [c wake:nil];
+        assert([c valueForKey:@"timer"]);
+        [c applicationWillTerminate:[NSNotification notificationWithName:NSApplicationWillTerminateNotification object:NSApp]];
+        puts("PASS: battery states, calendar, upgrade, visibility, save, cancel and scheduling");
+    }
+}

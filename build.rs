@@ -24,8 +24,9 @@ fn main() {
         .success());
     println!("cargo:rerun-if-changed=src/Clock.m");
     println!("cargo:rerun-if-changed=src/Orbit.h");
+    println!("cargo:rerun-if-changed=src/Widgets.h");
     println!("cargo:rustc-link-arg={object}");
-    for framework in ["AppKit", "Foundation", "CoreGraphics"] {
+    for framework in ["AppKit", "Foundation", "CoreGraphics", "IOKit"] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
 }

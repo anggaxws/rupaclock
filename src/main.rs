@@ -49,6 +49,52 @@ impl Settings {
     }
 }
 
+// Visibility bits and array slots are ordered clock, calendar, battery.
+// Keep the original record per widget so old installations can be read unchanged.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Layout {
+    widgets: [Settings; 3],
+    visible: u32,
+}
+
+impl Layout {
+    fn decode(text: &str) -> Option<Self> {
+        if let Some(clock) = Settings::decode(text) {
+            let extra = Settings {
+                display: 0,
+                face: 0,
+                size: 1,
+                color: clock.color,
+                x: 0.,
+                y: 0.,
+            };
+            return Some(Self {
+                widgets: [clock, extra, extra],
+                visible: 1,
+            });
+        }
+        let mut lines = text.lines();
+        let visible = lines.next()?.strip_prefix("2 ")?.parse().ok()?;
+        if !(1..=7).contains(&visible) {
+            return None;
+        }
+        let widgets = [
+            Settings::decode(lines.next()?)?,
+            Settings::decode(lines.next()?)?,
+            Settings::decode(lines.next()?)?,
+        ];
+        lines.next().is_none().then_some(Self { widgets, visible })
+    }
+    fn encode(self) -> String {
+        let mut record = format!("2 {}\n", self.visible);
+        for widget in self.widgets {
+            record.push_str(&widget.encode());
+        }
+        record
+    }
+}
+
 fn settings_path() -> Option<PathBuf> {
     Some(
         PathBuf::from(std::env::var_os("HOME")?)
@@ -57,10 +103,10 @@ fn settings_path() -> Option<PathBuf> {
 }
 
 #[no_mangle]
-pub extern "C" fn load_settings(out: &mut Settings) -> bool {
+pub extern "C" fn load_settings(out: &mut Layout) -> bool {
     let saved = settings_path()
         .and_then(|p| fs::read_to_string(p).ok())
-        .and_then(|t| Settings::decode(&t));
+        .and_then(|t| Layout::decode(&t));
     if let Some(s) = saved {
         *out = s;
     }
@@ -68,7 +114,7 @@ pub extern "C" fn load_settings(out: &mut Settings) -> bool {
 }
 
 #[no_mangle]
-pub extern "C" fn save_settings(s: Settings) -> bool {
+pub extern "C" fn save_settings(s: &Layout) -> bool {
     let Some(path) = settings_path() else {
         return false;
     };
@@ -165,6 +211,55 @@ mod tests {
         w: 300.,
         h: 180.,
     };
+    #[test]
+    fn upgrade_preserves_clock_and_starts_with_extras_off() {
+        let old = Settings {
+            face: 3,
+            size: 2,
+            color: 1,
+            ..S
+        };
+        let upgraded = Layout::decode(&old.encode()).unwrap();
+        assert_eq!(upgraded.visible, 1);
+        assert_eq!(upgraded.widgets[0], old);
+        assert_eq!(upgraded.widgets[1].display, 0);
+    }
+
+    #[test]
+    fn layout_round_trip_and_corruption() {
+        for visible in 1..=7 {
+            let layout = Layout {
+                visible,
+                widgets: [
+                    S,
+                    Settings {
+                        x: 30.,
+                        size: 2,
+                        ..S
+                    },
+                    Settings {
+                        display: 22,
+                        color: 1,
+                        ..S
+                    },
+                ],
+            };
+            assert_eq!(Layout::decode(&layout.encode()), Some(layout));
+            assert!(Layout::decode(&format!("{}extra", layout.encode())).is_none());
+        }
+        for mask in [0, 8] {
+            assert!(Layout::decode(
+                &Layout {
+                    visible: mask,
+                    widgets: [S; 3]
+                }
+                .encode()
+            )
+            .is_none());
+        }
+        assert!(Layout::decode("2 3\n1 1 0 0 0 0 0").is_none());
+    }
+
     #[test]
     fn settings_round_trip() {
         for face in 0..FACES.len() as u32 {

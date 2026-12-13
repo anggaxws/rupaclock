@@ -5,8 +5,9 @@
 // Rust ABI. All model calls are synchronous on the main thread.
 typedef struct { uint32_t display, face, size, color; double x,y; } Settings;
 typedef struct { uint32_t source; double points,gap,tracking; } Line;
-extern bool load_settings(Settings *);
-extern bool save_settings(Settings);
+typedef struct { Settings widgets[3]; uint32_t visible; } Layout;
+extern bool load_settings(Layout *);
+extern bool save_settings(const Layout *);
 extern NSRect fit_clock(Settings,NSRect,double,double);
 extern double next_tick(double);
 extern bool face_line(uint32_t,uint32_t,Line *);
@@ -39,29 +40,16 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
 - (BOOL)canBecomeKeyWindow { return !self.ignoresMouseEvents; }
 @end
 
-@interface ClockView : NSView
+#import "Widgets.h"
+
+@interface ClockView : WidgetView
 @property(copy) NSArray<NSAttributedString *> *rows;
 @property(copy) NSArray<NSNumber *> *positions;
-@property NSSize natural;
 @property BOOL stencil;
 @property(strong) NSMutableDictionary<NSNumber *, NSBezierPath *> *outlines;
-@property(copy) void (^moveCenter)(NSPoint);
-@property NSPoint offset;
 @end
 
 @implementation ClockView
-- (BOOL)isFlipped { return YES; }
-- (BOOL)acceptsFirstResponder { return YES; }
-- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
-- (void)mouseDown:(NSEvent *)event {
-    [self.window makeKeyWindow];
-    NSPoint p=NSEvent.mouseLocation;
-    self.offset=NSMakePoint(p.x-NSMidX(self.window.frame),p.y-NSMidY(self.window.frame));
-}
-- (void)mouseDragged:(NSEvent *)event {
-    NSPoint p=NSEvent.mouseLocation;
-    self.moveCenter(NSMakePoint(p.x-self.offset.x,p.y-self.offset.y));
-}
 - (void)prepare:(Settings)s date:(NSDate *)date {
     NSString *time=formatted(date,nil);
     NSString *full=formatted(date,@"EEEEyMMMMd");
@@ -105,10 +93,8 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     self.natural=NSMakeSize(width+20,height+6);
 }
 - (void)drawRect:(NSRect)dirty {
-    NSRectFillUsingOperation(self.bounds,NSCompositingOperationClear);
-    CGFloat scale=self.bounds.size.width/self.natural.width;
+    [self startDrawing];
     CGContextRef ctx=NSGraphicsContext.currentContext.CGContext;
-    CGContextScaleCTM(ctx,scale,scale);
     for (NSUInteger i=0;i<self.rows.count;i++) {
         NSAttributedString *row=self.rows[i];
         CGFloat x=(self.natural.width-row.size.width)/2, y=[self.positions[i] doubleValue];
@@ -141,85 +127,214 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
 }
 @end
 
+enum { ClockSlot, CalendarSlot, BatterySlot, WidgetCount };
+static BOOL enabled(Layout layout, NSInteger index) {
+    return (layout.visible & (1u<<index))!=0;
+}
+
 @interface Clock : NSObject <NSApplicationDelegate,NSWindowDelegate> {
-    PreviewWindow *window;
-    ClockView *view;
+    PreviewWindow *windows[WidgetCount];
+    WidgetView *views[WidgetCount];
     NSPanel *panel;
     NSStatusItem *status;
-    NSButton *showMenuIcon;
-    NSSegmentedControl *face,*size,*color;
+    NSButton *showMenuIcon,*visibleButton,*doneButton;
+    NSSegmentedControl *widget,*face,*size,*color;
     NSTimer *timer;
-    Settings saved,draft;
+    NSDate *nextDay;
+    CFRunLoopSourceRef powerSource;
+    Layout saved,draft;
     BOOL editing,configured,sleeping;
 }
 @end
 
 @implementation Clock
-- (void)position {
-    NSScreen *screen=hostScreen(draft);
-    if (!screen) return;
-    Settings local=draft.display==screenID(screen)?draft:centered(draft,screen);
+- (void)position:(NSInteger)i {
+    Settings local=draft.widgets[i];
+    NSScreen *screen=hostScreen(local);
+    if (!screen || !views[i].natural.width) return;
+    if (local.display!=screenID(screen)) local=centered(local,screen);
     NSPoint origin=screen.frame.origin;
     NSRect area=NSOffsetRect(screen.visibleFrame,-origin.x,-origin.y);
-    NSRect frame=fit_clock(local,area,view.natural.width,view.natural.height);
-    [window setFrame:NSOffsetRect(frame,origin.x,origin.y) display:NO];
-    [view setNeedsDisplay:YES];
+    NSSize natural=views[i].natural;
+    NSRect frame=fit_clock(local,area,natural.width,natural.height);
+    [windows[i] setFrame:NSOffsetRect(frame,origin.x,origin.y) display:NO];
+    [views[i] setNeedsDisplay:YES];
 }
-- (void)moveTo:(NSPoint)p {
-    NSScreen *screen=hostScreen(draft);
+- (void)move:(NSInteger)i to:(NSPoint)p {
+    Settings *s=&draft.widgets[i];
+    NSScreen *screen=hostScreen(*s);
     for (NSScreen *candidate in NSScreen.screens)
         if (NSPointInRect(NSEvent.mouseLocation,candidate.frame) && NSEvent.pressedMouseButtons)
             screen=candidate;
-    BOOL changed=draft.display!=screenID(screen);
-    draft.display=screenID(screen);
-    draft.x=p.x-NSMinX(screen.frame);
-    draft.y=p.y-NSMinY(screen.frame);
-    if (changed) [self refresh:nil]; else [self position];
+    BOOL changed=s->display!=screenID(screen);
+    s->display=screenID(screen);
+    s->x=p.x-NSMinX(screen.frame);
+    s->y=p.y-NSMinY(screen.frame);
+    if (changed) [self refresh:nil]; else [self position:i];
 }
+- (BOOL)active:(NSInteger)i {
+    if (sleeping || (!configured && !editing) || !enabled(draft,i)) return NO;
+    NSScreen *screen=hostScreen(draft.widgets[i]);
+    return screen && !CGDisplayIsAsleep(screenID(screen));
+}
+- (void)update:(NSInteger)i date:(NSDate *)date {
+    [views[i] prepare:draft.widgets[i] date:date];
+    [self position:i];
+}
+- (void)batteryChanged {
+    if ([self active:BatterySlot]) [self update:BatterySlot date:NSDate.date];
+}
+static void powerChanged(void *context) {
+    @autoreleasepool { [(__bridge Clock *)context batteryChanged]; }
+}
+- (void)monitorPower:(BOOL)on {
+    if (on && !powerSource) {
+        powerSource=IOPSNotificationCreateRunLoopSource(powerChanged,(__bridge void *)self);
+        if (powerSource) CFRunLoopAddSource(CFRunLoopGetMain(),powerSource,kCFRunLoopCommonModes);
+    } else if (!on && powerSource) {
+        CFRunLoopSourceInvalidate(powerSource);
+        CFRelease(powerSource);
+        powerSource=NULL;
+    }
+}
+- (void)applicationWillTerminate:(NSNotification *)note {
+    [self monitorPower:NO];
+    [timer invalidate];
+}
+// The only timer fires at minute boundaries, or local midnight for a calendar alone.
 - (void)refresh:(id)sender {
+    BOOL tick=sender && sender==timer;
     [timer invalidate];
     timer=nil;
-    NSScreen *screen=hostScreen(draft);
-    if (sleeping || (!configured && !editing) || !screen || CGDisplayIsAsleep(screenID(screen))) return;
     NSDate *now=NSDate.date;
-    [view prepare:draft date:now];
-    [self position];
-    NSDate *boundary=[now dateByAddingTimeInterval:next_tick(now.timeIntervalSince1970)];
-    timer=[[NSTimer alloc] initWithFireDate:boundary interval:0 target:self selector:@selector(refresh:) userInfo:nil repeats:NO];
-    [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
+    NSDate *fire=nil;
+    if ([self active:ClockSlot]) {
+        [self update:ClockSlot date:now];
+        fire=[now dateByAddingTimeInterval:next_tick(now.timeIntervalSince1970)];
+    }
+    if ([self active:CalendarSlot]) {
+        if (!tick || !nextDay || [now compare:nextDay]!=NSOrderedAscending) {
+            [self update:CalendarSlot date:now];
+            NSCalendar *cal=NSCalendar.currentCalendar;
+            NSDate *start=nil;
+            NSTimeInterval duration=0;
+            [cal rangeOfUnit:NSCalendarUnitDay startDate:&start interval:&duration forDate:now];
+            nextDay=[start dateByAddingTimeInterval:duration];
+        }
+        if (!fire || [nextDay compare:fire]==NSOrderedAscending) fire=nextDay;
+    } else nextDay=nil;
+    BOOL battery=[self active:BatterySlot];
+    [self monitorPower:battery];
+    if (battery && !tick) [self batteryChanged];
+    if (fire) {
+        timer=[[NSTimer alloc] initWithFireDate:fire interval:0 target:self selector:@selector(refresh:) userInfo:nil repeats:NO];
+        [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
+    }
 }
 - (void)sleep:(id)sender { sleeping=YES; [self refresh:nil]; }
 - (void)wake:(id)sender { sleeping=NO; [self refresh:nil]; }
+- (void)select:(NSInteger)i {
+    widget.selectedSegment=i;
+    visibleButton.title=[NSString stringWithFormat:@"Show %@ on desktop",[widget labelForSegment:i]];
+    visibleButton.state=enabled(draft,i);
+    face.enabled=i==ClockSlot;
+    face.selectedSegment=draft.widgets[ClockSlot].face;
+    size.selectedSegment=draft.widgets[i].size;
+    color.selectedSegment=draft.widgets[i].color;
+    doneButton.enabled=draft.visible!=0;
+    doneButton.toolTip=draft.visible?nil:@"Show at least one widget to save.";
+    if (editing && enabled(draft,i)) [windows[i] orderFront:nil];
+}
 - (void)change:(id)sender {
-    draft.face=face.selectedSegment;
-    draft.size=size.selectedSegment;
-    draft.color=color.selectedSegment;
-    [self refresh:nil];
+    NSInteger i=widget.selectedSegment;
+    if (sender==widget) { [self select:i]; return; }
+    Settings *s=&draft.widgets[i];
+    if (sender==visibleButton) {
+        if (visibleButton.state==NSControlStateValueOn) draft.visible|=1u<<i;
+        else draft.visible&=~(1u<<i);
+        [self displayLayout];
+        [self select:i];
+        return;
+    }
+    if (i==ClockSlot) s->face=face.selectedSegment;
+    s->size=size.selectedSegment;
+    s->color=color.selectedSegment;
+    if ([self active:i]) [self update:i date:NSDate.date];
 }
 - (void)reset:(id)sender {
-    draft=centered(draft,NSScreen.screens.firstObject);
+    NSInteger i=widget.selectedSegment;
+    draft.widgets[i]=centered(draft.widgets[i],NSScreen.screens.firstObject);
     [self refresh:nil];
+    [self select:i];
+}
+- (void)ensureWindow:(NSInteger)i {
+    if (windows[i]) return;
+    PreviewWindow *window=[[PreviewWindow alloc] initWithContentRect:NSMakeRect(0,0,100,100)
+        styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+    window.opaque=NO;
+    window.backgroundColor=NSColor.clearColor;
+    window.hasShadow=NO;
+    window.collectionBehavior=NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorStationary|NSWindowCollectionBehaviorIgnoresCycle;
+    WidgetView *view;
+    switch (i) {
+        case ClockSlot: view=[ClockView new]; break;
+        case CalendarSlot: view=[MonthView new]; break;
+        case BatterySlot: view=[BatteryView new]; break;
+        default: return;
+    }
+    window.contentView=view;
+    __weak Clock *owner=self;
+    view.moveCenter=^(NSPoint p){ [owner move:i to:p]; };
+    view.selectWidget=^{ [owner select:i]; };
+    windows[i]=window;
+    views[i]=view;
+}
+- (void)displayLayout {
+    for (NSInteger i=0;i<WidgetCount;i++) {
+        if (!enabled(draft,i)) {
+            [windows[i] orderOut:nil];
+            windows[i]=nil;
+            views[i]=nil;
+            continue;
+        }
+        [self ensureWindow:i];
+        if (!draft.widgets[i].display) {
+            NSScreen *screen=NSScreen.screens.firstObject;
+            Settings initial=centered(draft.widgets[i],screen);
+            if (i==CalendarSlot) initial.x-=MIN(330,NSWidth(screen.visibleFrame)*0.32);
+            if (i==BatterySlot) initial.x+=MIN(310,NSWidth(screen.visibleFrame)*0.32);
+            draft.widgets[i]=initial;
+        }
+        windows[i].ignoresMouseEvents=!editing;
+        windows[i].level=editing?NSFloatingWindowLevel:CGWindowLevelForKey(kCGDesktopWindowLevelKey)+1;
+    }
+    [self refresh:nil];
+    for (NSInteger i=0;i<WidgetCount;i++) {
+        if (enabled(draft,i)) [windows[i] orderFrontRegardless];
+    }
 }
 - (void)showDesktopClock {
     editing=NO;
     [panel orderOut:nil];
-    window.ignoresMouseEvents=YES;
-    window.level=CGWindowLevelForKey(kCGDesktopWindowLevelKey)+1;
     draft=saved;
-    [self refresh:nil];
-    if (configured) [window orderFrontRegardless]; else [window orderOut:nil];
+    [self displayLayout];
 }
 - (void)cancel:(id)sender { [self showDesktopClock]; }
 - (BOOL)windowShouldClose:(NSWindow *)sender { [self cancel:nil]; return NO; }
 - (void)done:(id)sender {
-    Settings result=draft;
-    NSScreen *screen=hostScreen(draft);
-    result.display=screenID(screen);
-    result.x=NSMidX(window.frame)-NSMinX(screen.frame);
-    result.y=NSMidY(window.frame)-NSMinY(screen.frame);
-    if (!save_settings(result)) {
+    if (!draft.visible) return;
+    Layout result=draft;
+    for (NSInteger i=0;i<WidgetCount;i++) {
+        if (!enabled(result,i)) continue;
+        Settings *s=&result.widgets[i];
+        NSScreen *screen=hostScreen(*s);
+        if (!screen || s->display!=screenID(screen)) continue;
+        s->x=NSMidX(windows[i].frame)-NSMinX(screen.frame);
+        s->y=NSMidY(windows[i].frame)-NSMinY(screen.frame);
+    }
+    if (!save_settings(&result)) {
         NSAlert *alert=[NSAlert new];
-        alert.messageText=@"Couldn’t save your clock settings.";
+        alert.messageText=@"Couldn’t save your widget settings.";
         alert.informativeText=@"Check that your Application Support folder is writable.";
         [alert addButtonWithTitle:@"Retry"];
         [alert addButtonWithTitle:@"Cancel"];
@@ -237,21 +352,21 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
 }
 - (void)edit:(id)sender {
     if (!editing) {
+        if (!panel) [self setupPanel];
         editing=YES;
-        draft=configured?saved:centered((Settings){.size=1},NSScreen.screens.firstObject);
+        Settings normal={.size=1};
+        draft=configured?saved:(Layout){.widgets={normal,normal,normal},.visible=1};
         showMenuIcon.state=status.visible ? NSControlStateValueOn : NSControlStateValueOff;
-        face.selectedSegment=draft.face;
-        size.selectedSegment=draft.size;
-        color.selectedSegment=draft.color;
-        window.ignoresMouseEvents=NO;
-        window.level=NSFloatingWindowLevel;
-        [self refresh:nil];
-        [window orderFrontRegardless];
-        NSRect area=hostScreen(draft).visibleFrame;
+        [self displayLayout];
+        NSInteger first=0;
+        while (first<WidgetCount-1 && !enabled(draft,first)) first++;
+        [self select:first];
+        NSRect area=hostScreen(draft.widgets[first]).visibleFrame;
         NSRect f=panel.frame;
-        f.origin=NSMakePoint(NSMidX(area)-NSWidth(f)/2,NSMinY(area)+32);
-        if (NSIntersectsRect(f,window.frame)) f.origin.y=NSMaxY(area)-NSHeight(f)-32;
-        [panel setFrame:f display:NO];
+        f.origin=NSMakePoint(NSMidX(area)-NSWidth(f)/2,NSMinY(area)+20);
+        if (NSIntersectsRect(f,windows[first].frame))
+            f.origin.x=NSMaxX(area)-NSWidth(f)-20;
+        [panel setFrame:[panel constrainFrameRect:f toScreen:hostScreen(draft.widgets[first])] display:NO];
     }
     [NSApp activateIgnoringOtherApps:YES];
     [panel makeKeyAndOrderFront:nil];
@@ -269,16 +384,20 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     return picker;
 }
 - (void)setupPanel {
-    panel=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,432,292)
+    panel=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,432,370)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
     panel.title=@"RupaClock";
     panel.delegate=self;
     panel.hidesOnDeactivate=NO;
     panel.level=NSFloatingWindowLevel+1;
-    NSTextField *hint=[NSTextField labelWithString:@"Drag the clock to place it on your desktop."];
+    NSTextField *hint=[NSTextField labelWithString:@"Drag a widget to move it. Keep at least one visible."];
     hint.textColor=NSColor.secondaryLabelColor;
-    hint.frame=NSMakeRect(22,254,340,20);
+    hint.frame=NSMakeRect(22,334,395,20);
     [panel.contentView addSubview:hint];
+    widget=[self picker:@"Widget" options:@[@"Clock",@"Calendar",@"Battery"] y:294];
+    visibleButton=[NSButton checkboxWithTitle:@"Show Clock on desktop" target:self action:@selector(change:)];
+    visibleButton.frame=NSMakeRect(88,258,322,25);
+    [panel.contentView addSubview:visibleButton];
     face=[self picker:@"Face" options:@[@"Stencil",@"Editorial",@"Compact",@"Orbit"] y:213];
     size=[self picker:@"Size" options:@[@"Small",@"Medium",@"Large"] y:173];
     color=[self picker:@"Text" options:@[@"White",@"Black"] y:133];
@@ -299,6 +418,7 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     reset.frame=NSMakeRect(14,14,132,34);
     cancel.frame=NSMakeRect(244,14,84,34);
     done.frame=NSMakeRect(330,14,84,34);
+    doneButton=done;
     done.keyEquivalent=@"\r";
     cancel.keyEquivalent=@"\033";
     for (NSButton *button in @[reset,cancel,done]) [panel.contentView addSubview:button];
@@ -306,6 +426,8 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
 - (NSEvent *)key:(NSEvent *)event {
     if (!editing || panel.attachedSheet) return event;
     if (event.keyCode==53) { [self cancel:nil]; return nil; }
+    NSInteger i=widget.selectedSegment;
+    PreviewWindow *window=windows[i];
     if (!window.isKeyWindow) return event;
     NSPoint p=NSMakePoint(NSMidX(window.frame),NSMidY(window.frame));
     switch(event.keyCode) {
@@ -316,31 +438,21 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
         case 126: p.y++; break;
         default: return event;
     }
-    [self moveTo:p];
+    [self move:i to:p];
     return nil;
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
     status=[NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     status.button.image=[NSImage imageWithSystemSymbolName:@"clock" accessibilityDescription:@"RupaClock"];
     NSMenu *menu=[NSMenu new];
-    [menu addItemWithTitle:@"Edit Clock…" action:@selector(edit:) keyEquivalent:@""].target=self;
+    [menu addItemWithTitle:@"Edit Widgets…" action:@selector(edit:) keyEquivalent:@""].target=self;
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"Quit RupaClock" action:@selector(terminate:) keyEquivalent:@"q"];
     status.menu=menu;
-    window=[[PreviewWindow alloc] initWithContentRect:NSMakeRect(0,0,100,100)
-        styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
-    window.opaque=NO;
-    window.backgroundColor=NSColor.clearColor;
-    window.hasShadow=NO;
-    window.collectionBehavior=NSWindowCollectionBehaviorCanJoinAllSpaces|NSWindowCollectionBehaviorStationary|NSWindowCollectionBehaviorIgnoresCycle;
-    view=[ClockView new];
-    window.contentView=view;
     __weak Clock *owner=self;
-    view.moveCenter=^(NSPoint p){ [owner moveTo:p]; };
     [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event){
         return [owner key:event];
     }];
-    [self setupPanel];
     NSNotificationCenter *center=NSNotificationCenter.defaultCenter;
     for (NSString *name in @[NSSystemClockDidChangeNotification,NSSystemTimeZoneDidChangeNotification,
             NSCurrentLocaleDidChangeNotification,NSApplicationDidChangeScreenParametersNotification])
