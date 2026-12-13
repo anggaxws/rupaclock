@@ -2,6 +2,8 @@
 
 Desktop Clock shows your local date and time directly on the wallpaper. Drag the clock into place, then click through it to use the desktop. It runs offline as a menu bar app with no account or third-party runtime dependencies.
 
+![Orbit showing the weekday, date and time in white over a mountain wallpaper](assets/desktop-clock.png)
+
 - Choose **Orbit** for geometric lettering across the weekday, date and time, **Stencil** for cutout capitals, **Editorial** for a large serif time or **Compact** for a single line.
 - Pick small, medium or large text in white or black.
 - Place one clock on any connected display and restore its settings on the next launch.
@@ -13,6 +15,8 @@ The clock follows the Mac’s language, time zone and time format. It schedules 
 During editing the preview sits above ordinary windows. Once saved, it moves behind them and passes clicks to the desktop. If you disconnect its display, the clock falls back to the primary display. Reconnect the original display to restore the position, provided its identifier stays the same and you haven't saved another placement.
 
 ## Place and edit the clock
+
+<img src="assets/clock-settings.png" width="449" alt="Desktop Clock settings with Orbit, medium size, white text and the menu bar icon selected">
 
 1. On first launch, select the face, size and color. The desktop preview updates as you make changes.
 2. Drag the clock itself to move it. Click the preview and use the arrow keys to adjust its center one point at a time. **Reset Position** centers it on the primary display.
