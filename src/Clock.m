@@ -41,6 +41,7 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
 @end
 
 #import "Widgets.h"
+#import "GlassCalendar.h"
 
 @interface ClockView : WidgetView
 @property(copy) NSArray<NSAttributedString *> *rows;
@@ -164,6 +165,9 @@ static BOOL enabled(Layout layout, NSInteger index) {
 
 @implementation Clock
 - (void)position:(NSInteger)i {
+    [self position:i keepTop:NO];
+}
+- (void)position:(NSInteger)i keepTop:(BOOL)keepTop {
     Settings local=draft.widgets[i];
     NSScreen *screen=hostScreen(local);
     if (!screen || !views[i].natural.width) return;
@@ -172,6 +176,11 @@ static BOOL enabled(Layout layout, NSInteger index) {
     NSRect area=NSOffsetRect(screen.visibleFrame,-origin.x,-origin.y);
     NSSize natural=views[i].natural;
     NSRect frame=fit_clock(local,area,natural.width,natural.height);
+    if (keepTop) {
+        // Switching tabs and expanding the form should leave header controls under the pointer.
+        CGFloat top=NSMaxY(windows[i].frame)-origin.y;
+        frame.origin.y=MAX(NSMinY(area),MIN(top,NSMaxY(area))-NSHeight(frame));
+    }
     [windows[i] setFrame:NSOffsetRect(frame,origin.x,origin.y) display:NO];
     [views[i] setNeedsDisplay:YES];
 }
@@ -267,7 +276,8 @@ static void powerChanged(void *context) {
         s->face=row.style.indexOfSelectedItem;
         s->size=row.size.indexOfSelectedItem;
         s->color=row.color.indexOfSelectedItem;
-        if ([self active:i]) [self update:i date:NSDate.date];
+        if (i==CalendarSlot && sender==row.style) [self displayLayout];
+        else if ([self active:i]) [self update:i date:NSDate.date];
     }
     [windows[i] orderFront:nil];
 }
@@ -277,8 +287,11 @@ static void powerChanged(void *context) {
     [self refresh:nil];
     [windows[i] orderFront:nil];
 }
+- (BOOL)isEditing { return editing; }
 - (void)ensureWindow:(NSInteger)i {
-    if (windows[i]) return;
+    BOOL glass=i==CalendarSlot && draft.widgets[i].face==3;
+    if (windows[i] && glass==[views[i] isKindOfClass:GlassCalendar.class]) return;
+    [windows[i] orderOut:nil];
     PreviewWindow *window=[[PreviewWindow alloc] initWithContentRect:NSMakeRect(0,0,100,100)
         styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
     window.opaque=NO;
@@ -288,13 +301,17 @@ static void powerChanged(void *context) {
     WidgetView *view;
     switch (i) {
         case ClockSlot: view=[ClockView new]; break;
-        case CalendarSlot: view=[MonthView new]; break;
+        case CalendarSlot: view=glass?[GlassCalendar new]:[MonthView new]; break;
         case BatterySlot: view=[BatteryView new]; break;
         default: return;
     }
     window.contentView=view;
     __weak Clock *owner=self;
-    view.moveCenter=^(NSPoint p){ [owner move:i to:p]; };
+    view.moveCenter=^(NSPoint p){ if (owner && [owner isEditing]) [owner move:i to:p]; };
+    if (glass) {
+        window.hasShadow=YES;
+        ((GlassCalendar *)view).resizeWidget=^{ [owner position:CalendarSlot keepTop:YES]; };
+    }
     windows[i]=window;
     views[i]=view;
 }
@@ -314,8 +331,9 @@ static void powerChanged(void *context) {
             if (i==BatterySlot) initial.x+=MIN(310,NSWidth(screen.visibleFrame)*0.32);
             draft.widgets[i]=initial;
         }
-        windows[i].ignoresMouseEvents=!editing;
-        windows[i].level=editing?NSFloatingWindowLevel:CGWindowLevelForKey(kCGDesktopWindowLevelKey)+1;
+        BOOL glass=[views[i] isKindOfClass:GlassCalendar.class];
+        windows[i].ignoresMouseEvents=!editing && !glass;
+        windows[i].level=editing?NSFloatingWindowLevel:CGWindowLevelForKey(glass?kCGDesktopIconWindowLevelKey:kCGDesktopWindowLevelKey)+1;
     }
     [self refresh:nil];
     for (NSInteger i=0;i<WidgetCount;i++) {
@@ -411,7 +429,7 @@ static void powerChanged(void *context) {
     }
     NSArray *names=@[@"Clock",@"Calendar",@"Battery"];
     NSArray *styles=@[@[@"Stencil",@"Editorial",@"Compact",@"Orbit"],
-                      @[@"Month",@"Week",@"Today"],@[@"Classic",@"Ring",@"Compact"]];
+                      @[@"Month",@"Week",@"Today",@"Glass"],@[@"Classic",@"Ring",@"Compact"]];
     NSMutableArray *controls=[NSMutableArray array];
     for (NSInteger i=0;i<WidgetCount;i++) {
         WidgetRow *row=[WidgetRow new];
@@ -457,6 +475,11 @@ static void powerChanged(void *context) {
     for (NSButton *button in @[cancel,done]) [panel.contentView addSubview:button];
 }
 - (NSEvent *)key:(NSEvent *)event {
+    if ([views[CalendarSlot] isKindOfClass:GlassCalendar.class] && windows[CalendarSlot].isKeyWindow &&
+        ((GlassCalendar *)views[CalendarSlot]).adding) {
+        if (event.keyCode==53) { [(GlassCalendar *)views[CalendarSlot] toggleAdd:nil]; return nil; }
+        return event;
+    }
     if (!editing || panel.attachedSheet) return event;
     if (event.keyCode==53) { [self cancel:nil]; return nil; }
     NSInteger i=0;

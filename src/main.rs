@@ -84,8 +84,8 @@ impl Layout {
             Settings::decode(lines.next()?)?,
             Settings::decode(lines.next()?)?,
         ];
-        // Calendar and Battery each have three styles, Clock has four.
-        if widgets[1].face >= 3 || widgets[2].face >= 3 {
+        // Battery has three styles, Clock and Calendar have four.
+        if widgets[2].face >= 3 {
             return None;
         }
         lines.next().is_none().then_some(Self { widgets, visible })
@@ -258,7 +258,7 @@ mod tests {
                 widgets: [S; 3],
                 visible: 1,
             };
-            bad.widgets[i].face = 3;
+            bad.widgets[i].face = if i == 1 { 4 } else { 3 };
             assert!(Layout::decode(&bad.encode()).is_none());
         }
         for mask in [0, 8] {

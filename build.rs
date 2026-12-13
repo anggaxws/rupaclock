@@ -25,8 +25,15 @@ fn main() {
     println!("cargo:rerun-if-changed=src/Clock.m");
     println!("cargo:rerun-if-changed=src/Orbit.h");
     println!("cargo:rerun-if-changed=src/Widgets.h");
+    println!("cargo:rerun-if-changed=src/GlassCalendar.h");
     println!("cargo:rustc-link-arg={object}");
-    for framework in ["AppKit", "Foundation", "CoreGraphics", "IOKit"] {
+    for framework in [
+        "AppKit",
+        "Foundation",
+        "CoreGraphics",
+        "IOKit",
+        "QuartzCore",
+    ] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
 }

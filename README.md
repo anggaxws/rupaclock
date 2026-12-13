@@ -2,9 +2,9 @@
 
 *Time, beautifully simple.*
 
-RupaClock puts a clock, calendar and battery indicator on your Mac wallpaper. Pick the widgets you want and drag each into place. Saved widgets let clicks pass through to the desktop. It runs offline as a menu bar app with no account or third-party runtime dependencies.
+RupaClock puts a clock, calendar and battery indicator on your Mac wallpaper. Pick the widgets you want and drag each into place. Glass Calendar accepts clicks on the desktop. Other saved widgets let clicks pass through. It runs offline as a menu bar app with no account or third-party runtime dependencies.
 
-[**Download RupaClock for Mac (.dmg)**](https://github.com/anggaxws/rupaclock/releases/download/v1.1.1/RupaClock-1.1.1.dmg) · [Release notes and checksum](https://github.com/anggaxws/rupaclock/releases/tag/v1.1.1)
+[**Download RupaClock for Mac (.dmg)**](https://github.com/anggaxws/rupaclock/releases/download/v1.1.2/RupaClock-1.1.2.dmg) · [Release notes and checksum](https://github.com/anggaxws/rupaclock/releases/tag/v1.1.2)
 
 ![A weekly calendar, Orbit clock and battery ring showing 78%](assets/rupaclock.png)
 
@@ -41,12 +41,25 @@ On first launch, only the clock is enabled. Upgrading from 1.0 keeps your clock 
 | Widget | Styles |
 | --- | --- |
 | Clock | **Stencil** and **Orbit** emphasize the weekday, **Editorial** features large serif numerals, and **Compact** uses one line. |
-| Calendar | **Month** shows the full grid, **Week** shows the current seven-day row across month boundaries, and **Today** emphasizes the date. |
+| Calendar | **Month** shows the full grid, **Week** shows the current seven-day row across month boundaries, and **Today** emphasizes the date. **Glass** adds navigation and a local agenda. |
 | Battery | **Classic** pairs a battery icon with the percentage, **Ring** uses a circular gauge, and **Compact** puts the percentage and power status on one line. |
+
+### Glass calendar
+
+Choose **Edit Widgets → Calendar → Style → Glass**, then **Done**. Choose white text for dark glass or black text for light glass. In the layout editor, drag the card by its month heading to reposition it.
+
+<img src="assets/glass-calendar.png" width="342" alt="Glass calendar showing a December month grid, a red highlight on today and three sample events">
+
+- Use the arrows to browse months or weeks. Click a date to see its events. **Today** returns to the current date.
+- Choose **+**, enter a title, adjust the time and click **Add**. Dates with events show a dot.
+- **Agenda** lists all saved events in chronological order. Click an event to mark it complete or undo completion. Right-click it and choose **Delete Event** to remove it.
+- Events save immediately, independently of layout changes. Canceling a layout edit leaves saved events intact.
+
+Events stay on this Mac in `~/Library/Application Support/RupaClock/events.plist`. RupaClock does not sync with Apple Calendar or send reminders. The preview uses sample data. Your agenda starts empty.
 
 ## How it works
 
-The clock follows system language, time zone and time format. One timer schedules the next minute change. When only the calendar needs time updates, the timer waits for local midnight. All three calendar styles follow the local date without reading events.
+The clock follows system language, time zone and time format. One timer schedules the next minute change. When only the calendar needs time updates, the timer waits for local midnight. The calendar follows the local date and system week start. Only Glass reads the local agenda.
 
 The battery widget listens for macOS power notifications while enabled. Battery-only mode uses no app timer. RupaClock stops monitoring power when you hide Battery and pauses updates during display sleep. It refreshes after wake and relevant system changes.
 
@@ -99,11 +112,12 @@ RupaClock keeps the original Desktop Clock settings directory so upgrades preser
 | File | Responsibility |
 | --- | --- |
 | [Rust core](src/main.rs) | Settings validation and storage, face rows, sizing, bounds, minute timing and unit tests |
+| [Glass calendar](src/GlassCalendar.h) | Native glass card, date navigation, event form and local storage |
 | [Widget views](src/Widgets.h) | Shared drag handling, calendar grid and internal battery readings |
 | [Orbit lettering](src/Orbit.h) | Scalable weekday, date and time outlines cached per row |
 | [AppKit integration](src/Clock.m) | Native windows, menu, keyboard and mouse input, accessibility, localized text, drawing and system notifications |
 | [Cargo manifest](Cargo.toml) and [lockfile](Cargo.lock) | Package metadata, release optimization and locked dependency versions |
-| [Build script](build.rs) | Compile Objective-C with Clang and link AppKit, Foundation, CoreGraphics and IOKit into the Rust executable |
+| [Build script](build.rs) | Compile Objective-C with Clang and link AppKit, Foundation, CoreGraphics, QuartzCore and IOKit into the Rust executable |
 | [Bundle builder](build.sh) and [property list](Info.plist) | Local packaging, app identity, menu bar behavior and signing |
 | [Idle measurement](measure-idle.sh) | Timed CPU and physical memory measurements for a temporary clock |
 
@@ -121,7 +135,7 @@ When changing the Rust interface, keep the C declarations and Rust field order a
 
 Run `cargo test --locked` with Cargo on PATH or use `./build.sh`. Eight Rust tests cover clock-only upgrades, all seven visibility combinations, settings round trips and malformed input, edge clamping, long weekdays, all size options, face row mapping and minute boundaries. The build script also runs [native Orbit tests](tests/orbit.m) for English and German weekday and month names, separators, 12-hour and 24-hour times, digit spacing and unsupported text.
 
-Run [the widget integration test](tests/widgets.sh) with `./tests/widgets.sh` in a logged-in Mac session. It briefly opens native windows with isolated settings. It checks leap day, battery states, clock-only upgrades, all seven visibility combinations, independent styles, week boundaries, save and cancel, sleep and timer behavior.
+Run [the widget integration test](tests/widgets.sh) with `./tests/widgets.sh` in a logged-in Mac session. It briefly opens native windows with isolated settings. It checks leap day, battery states, clock-only upgrades, all seven visibility combinations, independent styles, week boundaries, Glass navigation and event persistence, save and cancel, sleep and timer behavior.
 
 Check these behaviors on macOS before release.
 
