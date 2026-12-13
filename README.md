@@ -2,15 +2,17 @@
 
 *Time, beautifully simple.*
 
-RupaClock shows your local date and time directly on the wallpaper. Drag the clock into place, then click through it to use the desktop. It runs offline as a menu bar app with no account or third-party runtime dependencies.
+RupaClock puts a clock, monthly calendar and battery indicator on your Mac wallpaper. Pick the widgets you want and drag each into place. Saved widgets let clicks pass through to the desktop. It runs offline as a menu bar app with no account or third-party runtime dependencies.
 
-[**Download RupaClock for Mac (.dmg)**](https://github.com/anggaxws/rupaclock/releases/download/v1.0.0/RupaClock-1.0.0.dmg) · [Release notes and checksum](https://github.com/anggaxws/rupaclock/releases/tag/v1.0.0)
+[**Download RupaClock for Mac (.dmg)**](https://github.com/anggaxws/rupaclock/releases/download/v1.1.0/RupaClock-1.1.0.dmg) · [Release notes and checksum](https://github.com/anggaxws/rupaclock/releases/tag/v1.1.0)
 
-![Orbit preview showing white geometric lettering over a mountain landscape](assets/rupaclock.png)
+![A July calendar with the 24th highlighted, an Orbit clock and a battery charging at 78%](assets/rupaclock.png)
 
 - Choose **Orbit** for geometric lettering across the weekday, date and time, **Stencil** for cutout capitals, **Editorial** for a large serif time or **Compact** for a single line.
 - Pick small, medium or large text in white or black.
-- Place one clock on any connected display and restore its settings on the next launch.
+- Place each widget on any connected display. RupaClock remembers visibility, position, size and color separately.
+- See today highlighted on a calendar that follows your Mac’s first day of the week. No calendar account or event access is required.
+- See your Mac’s internal battery percentage and whether it is charging, plugged in, fully charged or running on battery.
 
 ## Install on macOS
 
@@ -22,24 +24,29 @@ The same download works with Apple silicon and Intel Macs targeting macOS 11 or 
 
 **First launch** — This build is ad hoc signed and has no Apple notarization. If macOS says it cannot verify the developer, confirm you downloaded the official release. Only if you trust the app, follow [Apple’s guidance](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**.
 
+## Set up your widgets
+
+On first launch, only the clock is enabled. Upgrading from 1.0 keeps your clock settings. Choose **Edit Widgets** from the menu bar or reopen RupaClock in Finder to enable the other widgets.
+
+<img src="assets/clock-settings.png" width="432" alt="RupaClock editor showing Clock, Calendar and Battery tabs, visibility, face, size and color controls">
+
+1. Select **Clock**, **Calendar** or **Battery**. Check **Show … on desktop** to display the selected widget. To use the calendar or battery alone, enable it and clear the clock checkbox.
+2. Choose a size and text color. The **Face** selector applies to the clock only.
+3. Drag any visible widget to move it. Click it and use the arrow keys to nudge it one point at a time. **Reset Position** centers the selected widget on the primary display.
+4. Keep at least one widget visible. Choose **Done** or press Return to save the whole layout. Escape, **Cancel** or closing the panel discards pending changes. Canceling first setup hides the unsaved preview.
+5. Choose **Quit RupaClock** in the menu bar or **Quit App** in the editor to stop all widgets. Quitting discards pending changes.
+
 ## How it works
 
-The clock follows the Mac’s language, time zone and time format. It schedules one update at the next minute boundary and recalculates the time after wake or system changes. It displays no seconds and runs no animation loop.
+The clock follows system language, time zone and time format. One timer schedules the next minute change. When only the calendar needs time updates, the timer waits for local midnight. The calendar displays the current month only. It never reads events.
 
-During editing the preview sits above ordinary windows. Once saved, it moves behind them and passes clicks to the desktop. If you disconnect its display, the clock falls back to the primary display. Reconnect the original display to restore the position, provided its identifier stays the same and you haven't saved another placement.
+The battery widget listens for macOS power notifications while enabled. Battery-only mode uses no app timer. RupaClock stops monitoring power when you hide Battery and pauses updates during display sleep. It refreshes after wake and relevant system changes.
 
-## Place and edit the clock
-
-<img src="assets/clock-settings.png" width="432" alt="RupaClock settings with Orbit, medium size, white text and the menu bar icon selected">
-
-1. On first launch, select the face, size and color. The desktop preview updates as you make changes.
-2. Drag the clock itself to move it. Click the preview and use the arrow keys to adjust its center one point at a time. **Reset Position** centers it on the primary display.
-3. Choose **Done** or press Return to save. To discard changes, press Escape, choose **Cancel** or close the panel. Canceling the initial setup hides the unsaved preview.
-4. To edit again, choose **Edit Clock** from the clock icon in the menu bar or reopen the running app. Choose **Quit RupaClock** to stop it. Quitting discards pending edits.
+Previews sit above ordinary windows while editing. Saved widgets sit behind them. Disconnecting a display temporarily moves affected widgets to the primary display. Reconnecting restores their positions if the display identifier stays the same and you haven't saved another placement.
 
 ## Hide the menu bar icon
 
-RupaClock already stays out of the Dock. To hide its menu bar icon too, open **Edit Clock**, clear **Show clock icon in menu bar** and choose **Done**. The desktop clock keeps running. The app remembers your choice in macOS preferences across launches.
+RupaClock already stays out of the Dock. To hide its menu bar icon too, open **Edit Widgets**, clear **Show clock icon in menu bar** and choose **Done**. Your widgets keep running. The app remembers your choice in macOS preferences across launches.
 
 To restore the icon, double-click **RupaClock.app** in Finder while the clock is running, check the box and choose **Done**. You can also choose **Quit App** directly in the editor. Cancel leaves the icon unchanged.
 
@@ -71,7 +78,8 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
 | Symptom | Action |
 | --- | --- |
-| The clock is hidden or hard to see | Open **Edit Clock**, reset the position and choose a contrasting text color. |
+| The clock is hidden or hard to see | Open **Edit Widgets**, reset the position and choose a contrasting text color. |
+| Battery says “No internal battery” | This widget reads the Mac’s built-in battery. Hide it on desktop Macs. |
 | Setup appears again | Missing, invalid or unreadable preferences trigger first setup. Check the settings file and its permissions. |
 | Saving fails | Check write access to the settings directory. Choose **Retry** to save again or **Cancel** to return to the previous state. |
 | Weekday letters look different in another language | Orbit covers English and German weekdays and months, digits 0–9, AM/PM and common separators. If a character is unavailable, only that row uses the standard font. Stencil cuts apply only to ASCII weekdays. |
@@ -83,10 +91,11 @@ RupaClock keeps the original Desktop Clock settings directory so upgrades preser
 | File | Responsibility |
 | --- | --- |
 | [Rust core](src/main.rs) | Settings validation and storage, face rows, sizing, bounds, minute timing and unit tests |
+| [Widget views](src/Widgets.h) | Shared drag handling, calendar grid and internal battery readings |
 | [Orbit lettering](src/Orbit.h) | Scalable weekday, date and time outlines cached per row |
 | [AppKit integration](src/Clock.m) | Native windows, menu, keyboard and mouse input, accessibility, localized text, drawing and system notifications |
 | [Cargo manifest](Cargo.toml) and [lockfile](Cargo.lock) | Package metadata, release optimization and locked dependency versions |
-| [Build script](build.rs) | Compile Objective-C with Clang and link AppKit, Foundation and CoreGraphics into the Rust executable |
+| [Build script](build.rs) | Compile Objective-C with Clang and link AppKit, Foundation, CoreGraphics and IOKit into the Rust executable |
 | [Bundle builder](build.sh) and [property list](Info.plist) | Local packaging, app identity, menu bar behavior and signing |
 | [Idle measurement](measure-idle.sh) | Timed CPU and physical memory measurements for a temporary clock |
 
@@ -94,13 +103,17 @@ RupaClock keeps the original Desktop Clock settings directory so upgrades preser
 
 Rust starts AppKit through `run_clock`. The app delegate holds separate saved and draft settings. AppKit measures localized text, then Rust scales it to fit the visible desktop and clamps its center to keep the clock inside the available space. The native view draws the resulting rows.
 
-The version 1 settings record contains seven whitespace-separated fields in order. They are the version, display ID, face index, size index, color index and center coordinates X and Y in points relative to the display origin. Size indices 0–2 select small, medium and large. Colors 0 and 1 select white and black. Saving writes a temporary file before renaming it over the previous record.
+The version 2 settings file begins with the format version and a visibility mask. Add 1 for Clock, 2 for Calendar and 4 for Battery. The next three lines are version 1 records in that order. RupaClock reads a standalone version 1 record as a clock-only layout and upgrades the file on the next save. Back up the settings file before saving if you plan to downgrade.
+
+Each version 1 settings record contains seven whitespace-separated fields in order. They are the version, display ID, face index, size index, color index and center coordinates X and Y in points relative to the display origin. Size indices 0–2 select small, medium and large. Colors 0 and 1 select white and black. Saving writes a temporary file before renaming it over the previous record.
 
 When changing the Rust interface, keep the C declarations and Rust field order and widths aligned. Adding a face also requires updating the settings validator, native picker, localized row mapping, tests and measurement script.
 
 ### Tests and manual checks
 
-Run `cargo test --locked` with Cargo on PATH or use `./build.sh`. Six tests cover settings round trips and malformed input, edge clamping, long weekdays, all size options, face row mapping and minute boundaries. The build script also runs [native Orbit tests](tests/orbit.m) for English and German weekday and month names, separators, 12-hour and 24-hour times, digit spacing and unsupported text.
+Run `cargo test --locked` with Cargo on PATH or use `./build.sh`. Eight Rust tests cover clock-only upgrades, all seven visibility combinations, settings round trips and malformed input, edge clamping, long weekdays, all size options, face row mapping and minute boundaries. The build script also runs [native Orbit tests](tests/orbit.m) for English and German weekday and month names, separators, 12-hour and 24-hour times, digit spacing and unsupported text.
+
+Run [the widget integration test](tests/widgets.sh) with `./tests/widgets.sh` in a logged-in Mac session. It briefly opens native windows with isolated settings. It checks leap day, battery states, clock-only upgrades, independent sizing and visibility, save and cancel, sleep and timer behavior.
 
 Check these behaviors on macOS before release.
 
@@ -118,16 +131,16 @@ Quit other copies and build the release executable first. For a 30-minute Stenci
 ./measure-idle.sh 0 1800 120
 ```
 
-The arguments specify the face (0 Stencil, 1 Editorial, 2 Compact, 3 Orbit), measurement duration and warm-up duration, both in seconds. The defaults are `0 120 120`.
+The arguments specify the face (0 Stencil, 1 Editorial, 2 Compact, 3 Orbit), measurement duration and warm-up duration, both in seconds. The optional fourth argument is the visibility mask. Defaults are `0 120 120 1`. To measure all three widgets with Orbit, use `./measure-idle.sh 3 65 120 7`.
 
 The script starts a temporary clock with isolated preferences in `target/idle.*`. It samples cumulative CPU time with `ps` and reads the current and lifetime peak physical footprint with `vmmap`. It stops only the temporary clock and leaves its directory in the ignored build output.
 
-| Metric | Proposed idle limit | Preliminary Stencil result |
-| --- | --- | --- |
-| Mean CPU, one core | ≤ 0.1% | 0.015% |
-| Physical footprint | ≤ 30 MiB after warm-up | 22.4M current, 23.5M lifetime peak as reported by vmmap |
+| Metric | Proposed idle limit | v1.1.0 Orbit, Calendar and Battery | Previous clock-only Stencil result |
+| --- | --- | --- | --- |
+| Mean CPU, one core | ≤ 0.1% | 0.015% | 0.015% |
+| Physical footprint | ≤ 30 MiB after warm-up | 16.1M current and peak | 22.4M current, 23.5M lifetime peak as reported by vmmap |
 
-The sample covered 65 seconds after a 120-second warm-up with the editor closed. A separate first-run process peaked at 62.8M. Short samples have limited CPU precision, and lifetime peaks include startup. These figures do not establish battery life or performance across all faces.
+Each sample covered 65 seconds after a 120-second warm-up with the editor closed. A separate earlier first-run process peaked at 62.8M. The samples used different layouts and are not a controlled comparison. Short samples have limited CPU precision, and lifetime peaks include startup. These figures do not establish battery life or performance across all faces.
 
 For release validation, run each face three times for 30 minutes on battery with a static wallpaper and one display. Record hardware, macOS version, brightness and power mode. Use Instruments to inspect wakeups, energy impact, post-warm-up memory and WindowServer activity. Compare against equal-duration runs with the app closed. The full benchmark and multi-display checks remain pending.
 
