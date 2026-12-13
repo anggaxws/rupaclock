@@ -79,12 +79,15 @@ impl Layout {
         if !(1..=7).contains(&visible) {
             return None;
         }
-        let widgets = [
+        let mut widgets = [
             Settings::decode(lines.next()?)?,
             Settings::decode(lines.next()?)?,
             Settings::decode(lines.next()?)?,
         ];
-        // Battery has three styles, Clock and Calendar have four.
+        // Preserve placement and other widgets when upgrading from Glass.
+        if widgets[1].face == 3 {
+            widgets[1].face = 0;
+        }
         if widgets[2].face >= 3 {
             return None;
         }
@@ -251,6 +254,11 @@ mod tests {
                 ],
             };
             assert_eq!(Layout::decode(&layout.encode()), Some(layout));
+            let mut legacy = layout;
+            legacy.widgets[1].face = 3;
+            let mut migrated = layout;
+            migrated.widgets[1].face = 0;
+            assert_eq!(Layout::decode(&legacy.encode()), Some(migrated));
             assert!(Layout::decode(&format!("{}extra", layout.encode())).is_none());
         }
         for i in [1, 2] {

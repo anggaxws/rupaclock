@@ -41,7 +41,6 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
 @end
 
 #import "Widgets.h"
-#import "GlassCalendar.h"
 
 @interface ClockView : WidgetView
 @property(copy) NSArray<NSAttributedString *> *rows;
@@ -152,6 +151,7 @@ static BOOL enabled(Layout layout, NSInteger index) {
     PreviewWindow *windows[WidgetCount];
     WidgetView *views[WidgetCount];
     NSPanel *panel;
+    NSButton *calendarSyncButton;
     NSStatusItem *status;
     NSButton *showMenuIcon,*doneButton;
     NSArray<WidgetRow *> *rows;
@@ -165,9 +165,6 @@ static BOOL enabled(Layout layout, NSInteger index) {
 
 @implementation Clock
 - (void)position:(NSInteger)i {
-    [self position:i keepTop:NO];
-}
-- (void)position:(NSInteger)i keepTop:(BOOL)keepTop {
     Settings local=draft.widgets[i];
     NSScreen *screen=hostScreen(local);
     if (!screen || !views[i].natural.width) return;
@@ -176,11 +173,6 @@ static BOOL enabled(Layout layout, NSInteger index) {
     NSRect area=NSOffsetRect(screen.visibleFrame,-origin.x,-origin.y);
     NSSize natural=views[i].natural;
     NSRect frame=fit_clock(local,area,natural.width,natural.height);
-    if (keepTop) {
-        // Switching tabs and expanding the form should leave header controls under the pointer.
-        CGFloat top=NSMaxY(windows[i].frame)-origin.y;
-        frame.origin.y=MAX(NSMinY(area),MIN(top,NSMaxY(area))-NSHeight(frame));
-    }
     [windows[i] setFrame:NSOffsetRect(frame,origin.x,origin.y) display:NO];
     [views[i] setNeedsDisplay:YES];
 }
@@ -260,6 +252,7 @@ static void powerChanged(void *context) {
 - (void)syncRows {
     for (NSInteger i=0;i<WidgetCount;i++)
         [rows[i] configure:draft.widgets[i] visible:enabled(draft,i)];
+    calendarSyncButton.enabled=enabled(draft,CalendarSlot);
     doneButton.enabled=draft.visible!=0;
     doneButton.toolTip=draft.visible?nil:@"Show at least one widget to save.";
 }
@@ -276,8 +269,7 @@ static void powerChanged(void *context) {
         s->face=row.style.indexOfSelectedItem;
         s->size=row.size.indexOfSelectedItem;
         s->color=row.color.indexOfSelectedItem;
-        if (i==CalendarSlot && sender==row.style) [self displayLayout];
-        else if ([self active:i]) [self update:i date:NSDate.date];
+        if ([self active:i]) [self update:i date:NSDate.date];
     }
     [windows[i] orderFront:nil];
 }
@@ -289,9 +281,7 @@ static void powerChanged(void *context) {
 }
 - (BOOL)isEditing { return editing; }
 - (void)ensureWindow:(NSInteger)i {
-    BOOL glass=i==CalendarSlot && draft.widgets[i].face==3;
-    if (windows[i] && glass==[views[i] isKindOfClass:GlassCalendar.class]) return;
-    [windows[i] orderOut:nil];
+    if (windows[i]) return;
     PreviewWindow *window=[[PreviewWindow alloc] initWithContentRect:NSMakeRect(0,0,100,100)
         styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
     window.opaque=NO;
@@ -301,17 +291,13 @@ static void powerChanged(void *context) {
     WidgetView *view;
     switch (i) {
         case ClockSlot: view=[ClockView new]; break;
-        case CalendarSlot: view=glass?[GlassCalendar new]:[MonthView new]; break;
+        case CalendarSlot: view=[MonthView new]; break;
         case BatterySlot: view=[BatteryView new]; break;
         default: return;
     }
     window.contentView=view;
     __weak Clock *owner=self;
     view.moveCenter=^(NSPoint p){ if (owner && [owner isEditing]) [owner move:i to:p]; };
-    if (glass) {
-        window.hasShadow=YES;
-        ((GlassCalendar *)view).resizeWidget=^{ [owner position:CalendarSlot keepTop:YES]; };
-    }
     windows[i]=window;
     views[i]=view;
 }
@@ -331,9 +317,8 @@ static void powerChanged(void *context) {
             if (i==BatterySlot) initial.x+=MIN(310,NSWidth(screen.visibleFrame)*0.32);
             draft.widgets[i]=initial;
         }
-        BOOL glass=[views[i] isKindOfClass:GlassCalendar.class];
-        windows[i].ignoresMouseEvents=!editing && !glass;
-        windows[i].level=editing?NSFloatingWindowLevel:CGWindowLevelForKey(glass?kCGDesktopIconWindowLevelKey:kCGDesktopWindowLevelKey)+1;
+        windows[i].ignoresMouseEvents=!editing;
+        windows[i].level=editing?NSFloatingWindowLevel:CGWindowLevelForKey(kCGDesktopWindowLevelKey)+1;
     }
     [self refresh:nil];
     for (NSInteger i=0;i<WidgetCount;i++) {
@@ -429,7 +414,7 @@ static void powerChanged(void *context) {
     }
     NSArray *names=@[@"Clock",@"Calendar",@"Battery"];
     NSArray *styles=@[@[@"Stencil",@"Editorial",@"Compact",@"Orbit"],
-                      @[@"Month",@"Week",@"Today",@"Glass"],@[@"Classic",@"Ring",@"Compact"]];
+                      @[@"Month",@"Week",@"Today"],@[@"Classic",@"Ring",@"Compact"]];
     NSMutableArray *controls=[NSMutableArray array];
     for (NSInteger i=0;i<WidgetCount;i++) {
         WidgetRow *row=[WidgetRow new];
@@ -457,6 +442,9 @@ static void powerChanged(void *context) {
     showMenuIcon=[NSButton checkboxWithTitle:@"Show clock icon in menu bar" target:nil action:NULL];
     showMenuIcon.frame=NSMakeRect(20,96,238,24);
     [panel.contentView addSubview:showMenuIcon];
+    calendarSyncButton=[NSButton buttonWithTitle:@"Calendar Sync…" target:self action:@selector(showCalendars:)];
+    calendarSyncButton.frame=NSMakeRect(263,91,157,34);
+    [panel.contentView addSubview:calendarSyncButton];
     NSButton *quit=[NSButton buttonWithTitle:@"Quit App" target:NSApp action:@selector(terminate:)];
     quit.frame=NSMakeRect(423,91,95,34);
     [panel.contentView addSubview:quit];
@@ -474,12 +462,51 @@ static void powerChanged(void *context) {
     cancel.keyEquivalent=@"\033";
     for (NSButton *button in @[cancel,done]) [panel.contentView addSubview:button];
 }
-- (NSEvent *)key:(NSEvent *)event {
-    if ([views[CalendarSlot] isKindOfClass:GlassCalendar.class] && windows[CalendarSlot].isKeyWindow &&
-        ((GlassCalendar *)views[CalendarSlot]).adding) {
-        if (event.keyCode==53) { [(GlassCalendar *)views[CalendarSlot] toggleAdd:nil]; return nil; }
-        return event;
+- (CalendarSync *)sync {
+    return ((MonthView *)views[CalendarSlot]).sync;
+}
+- (void)selectCalendar:(NSMenuItem *)item {
+    NSMutableArray *ids=self.sync.ids.mutableCopy;
+    NSString *identifier=item.representedObject;
+    if (!identifier) [ids removeAllObjects];
+    else if ([ids containsObject:identifier]) [ids removeObject:identifier];
+    else [ids addObject:identifier];
+    [self.sync selectIDs:ids];
+}
+- (void)showCalendars:(id)sender {
+    NSMenu *menu=[NSMenu new];
+    if (!self.sync.store || !self.sync.authorized) {
+        [menu addItemWithTitle:@"Connect Apple Calendar…" action:@selector(connectCalendar:) keyEquivalent:@""].target=self;
+    } else {
+        [menu addItemWithTitle:@"Mark dates from" action:NULL keyEquivalent:@""];
+        for (EKCalendar *c in self.sync.choices) {
+            NSString *title=[NSString stringWithFormat:@"%@ — %@",c.title,c.source.title];
+            NSMenuItem *item=[menu addItemWithTitle:title action:@selector(selectCalendar:) keyEquivalent:@""];
+            item.target=self;
+            item.representedObject=c.calendarIdentifier;
+            item.state=[self.sync.ids containsObject:c.calendarIdentifier]?NSControlStateValueOn:NSControlStateValueOff;
+        }
     }
+    if (self.sync.store || self.sync.ids.count) {
+        [menu addItem:NSMenuItem.separatorItem];
+        [menu addItemWithTitle:@"Disconnect" action:@selector(selectCalendar:) keyEquivalent:@""].target=self;
+    }
+    [menu popUpMenuPositioningItem:nil atLocation:NSZeroPoint inView:calendarSyncButton];
+}
+- (void)connectCalendar:(id)sender {
+    [NSApp activateIgnoringOtherApps:YES];
+    __weak Clock *owner=self;
+    [self.sync connect:^(BOOL granted) {
+        Clock *clock=owner;
+        if (!clock || !clock->panel.visible || !clock->calendarSyncButton.enabled) return;
+        if (granted) { [clock showCalendars:nil]; return; }
+        NSAlert *alert=[NSAlert new];
+        alert.messageText=@"Calendar access is off";
+        alert.informativeText=@"Allow RupaClock full access in System Settings → Privacy & Security → Calendars, then reconnect.";
+        [alert runModal];
+    }];
+}
+- (NSEvent *)key:(NSEvent *)event {
     if (!editing || panel.attachedSheet) return event;
     if (event.keyCode==53) { [self cancel:nil]; return nil; }
     NSInteger i=0;

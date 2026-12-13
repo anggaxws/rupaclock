@@ -1,3 +1,4 @@
+#import "CalendarSync.h"
 #import <IOKit/ps/IOPowerSources.h>
 #import <IOKit/ps/IOPSKeys.h>
 
@@ -53,6 +54,7 @@ enum { MonthGrid, WeekStrip, TodayCard };
 enum { ClassicBattery, RingBattery, CompactBattery };
 
 @interface MonthView : WidgetView
+@property(strong) CalendarSync *sync;
 @property(copy) NSString *title, *weekday;
 @property(copy) NSArray<NSString *> *labels;
 @property NSInteger firstColumn, days, today;
@@ -62,9 +64,15 @@ enum { ClassicBattery, RingBattery, CompactBattery };
 - (void)prepare:(Settings)s date:(NSDate *)date {
     [super prepare:s date:date];
     NSCalendar *calendar=NSCalendar.currentCalendar;
+    if (!self.sync) {
+        self.sync=[CalendarSync new];
+        __weak MonthView *owner=self;
+        self.sync.changed=^{ owner.needsDisplay=YES; };
+    }
     self.title=formatted(date,@"yMMMM");
     [self setAccessibilityLabel:[@"Calendar, " stringByAppendingString:formatted(date,@"EEEEyMMMMd")]];
     if (self.style==TodayCard) {
+        [self.sync showFrom:date count:1 calendar:calendar];
         self.weekday=formatted(date,@"EEEE");
         self.labels=@[formatted(date,@"d")];
         self.natural=NSMakeSize(190,138);
@@ -86,6 +94,7 @@ enum { ClassicBattery, RingBattery, CompactBattery };
         self.today=[calendar component:NSCalendarUnitDay fromDate:date];
         self.natural=NSMakeSize(252,238);
     }
+    [self.sync showFrom:first count:self.days calendar:calendar];
     NSArray *symbols=calendar.veryShortStandaloneWeekdaySymbols;
     NSMutableArray *labels=[NSMutableArray array];
     for (NSInteger i=0;i<7;i++) [labels addObject:symbols[(calendar.firstWeekday-1+i)%7]];
@@ -102,6 +111,10 @@ enum { ClassicBattery, RingBattery, CompactBattery };
 - (void)drawRect:(NSRect)dirty {
     [self startDrawing];
     if (self.style==TodayCard) {
+        if (self.sync.days.count) {
+            [self.ink setFill];
+            [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(92.5,99,5,5)] fill];
+        }
         drawLabel(self.weekday,NSMakePoint(95,16),178,[NSFont systemFontOfSize:17 weight:NSFontWeightSemibold],self.ink);
         drawLabel(self.labels.firstObject,NSMakePoint(95,65),178,[NSFont systemFontOfSize:72 weight:NSFontWeightBold],self.ink);
         drawLabel(self.title,NSMakePoint(95,119),178,[NSFont systemFontOfSize:16 weight:NSFontWeightMedium],self.ink);
@@ -122,6 +135,14 @@ enum { ClassicBattery, RingBattery, CompactBattery };
             ink=[ink isEqual:NSColor.whiteColor]?NSColor.blackColor:NSColor.whiteColor;
         }
         drawLabel(self.labels[day+6],center,26,numbers,ink);
+        if (self.sync.days.count) {
+            NSDate *date=[self.sync.calendar dateByAddingUnit:NSCalendarUnitDay value:day-1
+                toDate:self.sync.first options:0];
+            if ([self.sync.days containsObject:date]) {
+                [ink setFill];
+                [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(center.x-1.5,center.y+8,3,3)] fill];
+            }
+        }
     }
 }
 @end
