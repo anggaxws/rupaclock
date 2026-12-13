@@ -6,10 +6,10 @@
 <key>CFBundleName</key><string>RupaClock</string>
 <key>CFBundleIdentifier</key><string>com.anggaxws.rupaclock</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>5</string>
-<key>CFBundleShortVersionString</key><string>1.1.2</string>
-<key>NSCalendarsFullAccessUsageDescription</key><string>RupaClock reads selected calendars to mark days with events. It never modifies events.</string>
-<key>NSCalendarsUsageDescription</key><string>Mark days with events from selected calendars on the desktop.</string>
+<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>1.2.0</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>RupaClock marks days with events and shows today’s event titles and times when you request or enable an agenda. It never modifies events.</string>
+<key>NSCalendarsUsageDescription</key><string>Show event dots and an optional daily agenda from selected calendars.</string>
 <key>LSUIElement</key><true/>
 <key>LSMultipleInstancesProhibited</key><true/>
 <key>LSMinimumSystemVersion</key><string>11.0</string>

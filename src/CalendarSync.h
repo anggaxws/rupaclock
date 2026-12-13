@@ -88,6 +88,38 @@ static void markDays(NSMutableSet *days, NSCalendar *cal, NSDate *first, NSDate 
     self.calendar=cal.copy;
     [self reload];
 }
+- (NSArray *)selectedCalendars {
+    NSMutableArray *selected=[NSMutableArray array];
+    for (EKCalendar *c in self.choices)
+        if ([self.ids containsObject:c.calendarIdentifier]) [selected addObject:c];
+    return selected;
+}
+// Only materialize titles on a user request or an enabled daily reminder.
+- (void)today:(NSDate *)now completion:(void (^)(NSArray *))completion {
+    NSArray *selected=self.selectedCalendars;
+    if (!selected.count || !self.queue) { completion(nil); return; }
+    NSCalendar *cal=NSCalendar.currentCalendar;
+    NSDate *first=[cal startOfDayForDate:now];
+    NSDate *limit=[cal dateByAddingUnit:NSCalendarUnitDay value:1 toDate:first options:0];
+    EKEventStore *store=self.store;
+    NSUInteger revision=self.revision;
+    __weak CalendarSync *owner=self;
+    [self.queue addOperationWithBlock:^{
+        NSPredicate *query=[store predicateForEventsWithStartDate:first endDate:limit calendars:selected];
+        NSMutableArray *rows=[NSMutableArray array];
+        for (EKEvent *e in [store eventsMatchingPredicate:query]) {
+            if (e.status==EKEventStatusCanceled || !e.startDate || !e.endDate) continue;
+            [rows addObject:@{@"start":e.startDate,@"end":e.endDate,@"allDay":@(e.isAllDay),
+                @"title":e.title.length?e.title:@"Untitled"}];
+        }
+        [rows sortUsingDescriptors:@[[NSSortDescriptor sortDescriptorWithKey:@"allDay" ascending:NO],
+                                    [NSSortDescriptor sortDescriptorWithKey:@"start" ascending:YES]]];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            CalendarSync *sync=owner;
+            if (sync && sync.revision==revision && sync.authorized) completion(rows);
+        });
+    }];
+}
 - (void)reload {
     NSUInteger revision=++self.revision;
     [self.queue cancelAllOperations];
@@ -100,9 +132,7 @@ static void markDays(NSMutableSet *days, NSCalendar *cal, NSDate *first, NSDate 
         return;
     }
     [self openStore];
-    NSMutableArray *selected=[NSMutableArray array];
-    for (EKCalendar *c in self.choices)
-        if ([self.ids containsObject:c.calendarIdentifier]) [selected addObject:c];
+    NSArray *selected=self.selectedCalendars;
     if (!selected.count || !self.first) return;
     NSCalendar *cal=self.calendar.copy;
     NSDate *start=self.first,*end=self.limit;

@@ -26,6 +26,7 @@ fn main() {
     println!("cargo:rerun-if-changed=src/Orbit.h");
     println!("cargo:rerun-if-changed=src/Widgets.h");
     println!("cargo:rerun-if-changed=src/CalendarSync.h");
+    println!("cargo:rerun-if-changed=src/Today.h");
     println!("cargo:rustc-link-arg={object}");
     // Rust links with -nodefaultlibs. AppKit's @available checks need compiler-rt.
     let runtime = Command::new("clang")
@@ -37,7 +38,14 @@ fn main() {
         "cargo:rustc-link-arg={}",
         String::from_utf8(runtime.stdout).unwrap().trim()
     );
-    for framework in ["AppKit", "EventKit", "Foundation", "CoreGraphics", "IOKit"] {
+    for framework in [
+        "AppKit",
+        "EventKit",
+        "Foundation",
+        "CoreGraphics",
+        "IOKit",
+        "QuartzCore",
+    ] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
 }

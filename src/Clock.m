@@ -41,6 +41,7 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
 @end
 
 #import "Widgets.h"
+#import "Today.h"
 
 @interface ClockView : WidgetView
 @property(copy) NSArray<NSAttributedString *> *rows;
@@ -152,6 +153,7 @@ static BOOL enabled(Layout layout, NSInteger index) {
     WidgetView *views[WidgetCount];
     NSPanel *panel;
     NSButton *calendarSyncButton;
+    TodayPopup *todayPopup;
     NSStatusItem *status;
     NSButton *showMenuIcon,*doneButton;
     NSArray<WidgetRow *> *rows;
@@ -217,7 +219,36 @@ static void powerChanged(void *context) {
     [self monitorPower:NO];
     [timer invalidate];
 }
-// The only timer fires at minute boundaries, or local midnight for a calendar alone.
+- (void)showToday:(id)sender {
+    BOOL automatic=sender==nil;
+    if (!todayPopup) todayPopup=[TodayPopup new];
+    [todayPopup dismiss:nil];
+    NSUInteger request=todayPopup.request;
+    Settings settings=draft.widgets[CalendarSlot];
+    NSScreen *screen=hostScreen(settings);
+    BOOL light=settings.color==1;
+    CalendarSync *sync=self.sync;
+    if (!sync.ids.count || !sync.authorized) {
+        if (!automatic) [todayPopup present:nil message:@"Enable Calendar Sync in Edit Widgets." screen:screen light:light];
+        return;
+    }
+    NSDate *now=NSDate.date;
+    [sync today:now completion:^(NSArray *items) {
+        if (request!=self->todayPopup.request || self->sleeping || self.sync!=sync ||
+            ![NSCalendar.currentCalendar isDateInToday:now]) return;
+        if (automatic && !items.count) return;
+        NSString *message=items?@"Nothing scheduled today.":@"Choose calendars in Calendar Sync.";
+        [self->todayPopup present:items message:message screen:screen light:light];
+    }];
+}
+- (void)toggleBriefing:(id)sender {
+    NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+    BOOL enable=![defaults boolForKey:@"DailyBriefing"];
+    [defaults setBool:enable forKey:@"DailyBriefing"];
+    if (!enable) [todayPopup dismiss:nil];
+    [self refresh:nil];
+}
+// Share the clock's one-shot timer with the optional morning briefing.
 - (void)refresh:(id)sender {
     BOOL tick=sender && sender==timer;
     [timer invalidate];
@@ -238,7 +269,20 @@ static void powerChanged(void *context) {
             nextDay=[start dateByAddingTimeInterval:duration];
         }
         if (!fire || [nextDay compare:fire]==NSOrderedAscending) fire=nextDay;
-    } else nextDay=nil;
+        NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+        if (!editing && [defaults boolForKey:@"DailyBriefing"] && self.sync.ids.count) {
+            NSDate *due=briefingTime(NSCalendar.currentCalendar,now,[defaults objectForKey:@"LastBriefing"]);
+            if (due && [due compare:now]!=NSOrderedDescending && self.sync.authorized) {
+                [defaults setObject:now forKey:@"LastBriefing"];
+                [self showToday:nil];
+            } else if (due && [due compare:now]==NSOrderedDescending && [due compare:fire]==NSOrderedAscending) {
+                fire=due;
+            }
+        }
+    } else {
+        nextDay=nil;
+        [todayPopup dismiss:nil];
+    }
     BOOL battery=[self active:BatterySlot];
     [self monitorPower:battery];
     if (battery && !tick) [self batteryChanged];
@@ -471,6 +515,8 @@ static void powerChanged(void *context) {
     if (!identifier) [ids removeAllObjects];
     else if ([ids containsObject:identifier]) [ids removeObject:identifier];
     else [ids addObject:identifier];
+    [todayPopup dismiss:nil];
+    if (!ids.count) [NSUserDefaults.standardUserDefaults removeObjectForKey:@"DailyBriefing"];
     [self.sync selectIDs:ids];
 }
 - (void)showCalendars:(id)sender {
@@ -486,6 +532,13 @@ static void powerChanged(void *context) {
             item.representedObject=c.calendarIdentifier;
             item.state=[self.sync.ids containsObject:c.calendarIdentifier]?NSControlStateValueOn:NSControlStateValueOff;
         }
+    }
+    if (self.sync.ids.count && self.sync.authorized) {
+        [menu addItem:NSMenuItem.separatorItem];
+        [menu addItemWithTitle:@"Today’s Agenda" action:@selector(showToday:) keyEquivalent:@""].target=self;
+        NSMenuItem *daily=[menu addItemWithTitle:@"Show agenda at 9 AM" action:@selector(toggleBriefing:) keyEquivalent:@""];
+        daily.target=self;
+        daily.state=[NSUserDefaults.standardUserDefaults boolForKey:@"DailyBriefing"]?NSControlStateValueOn:NSControlStateValueOff;
     }
     if (self.sync.store || self.sync.ids.count) {
         [menu addItem:NSMenuItem.separatorItem];
@@ -529,6 +582,7 @@ static void powerChanged(void *context) {
     status=[NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     status.button.image=[NSImage imageWithSystemSymbolName:@"clock" accessibilityDescription:@"RupaClock"];
     NSMenu *menu=[NSMenu new];
+    [menu addItemWithTitle:@"Today’s Agenda" action:@selector(showToday:) keyEquivalent:@""].target=self;
     [menu addItemWithTitle:@"Edit Widgets…" action:@selector(edit:) keyEquivalent:@""].target=self;
     [menu addItem:NSMenuItem.separatorItem];
     [menu addItemWithTitle:@"Quit RupaClock" action:@selector(terminate:) keyEquivalent:@"q"];

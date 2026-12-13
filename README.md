@@ -4,7 +4,7 @@
 
 RupaClock puts a clock, calendar and battery indicator on your Mac wallpaper. Pick the widgets you want and drag each into place. Saved widgets let clicks pass through. It runs offline as a menu bar app with no account or third-party runtime dependencies.
 
-[**Download RupaClock for Mac (.dmg)**](https://github.com/anggaxws/rupaclock/releases/download/v1.1.2/RupaClock-1.1.2.dmg) · [Release notes and checksum](https://github.com/anggaxws/rupaclock/releases/tag/v1.1.2)
+[**Download RupaClock for Mac (.dmg)**](https://github.com/anggaxws/rupaclock/releases/download/v1.2.0/RupaClock-1.2.0.dmg) · [Release notes and checksum](https://github.com/anggaxws/rupaclock/releases/tag/v1.2.0)
 
 ![A weekly calendar, Orbit clock and battery ring showing 78%](assets/rupaclock.png)
 
@@ -12,6 +12,7 @@ RupaClock puts a clock, calendar and battery indicator on your Mac wallpaper. Pi
 - Pick small, medium or large text in white or black.
 - Place each widget on any connected display. RupaClock remembers visibility, style, position, size and color separately.
 - See today highlighted on a calendar that follows your Mac’s first day of the week. No calendar account or event access is required.
+- Connect selected Apple calendars for event dots and **Today’s Agenda**, with an optional 9 AM reminder.
 - See your Mac’s internal battery percentage and whether it is charging, plugged in, fully charged or running on battery.
 
 ## Install on macOS
@@ -44,15 +45,23 @@ On first launch, only the clock is enabled. Upgrading from 1.0 keeps your clock 
 | Calendar | **Month** shows the full grid, **Week** shows the current seven-day row across month boundaries, and **Today** emphasizes the date. Saved Glass layouts switch to Month. |
 | Battery | **Classic** pairs a battery icon with the percentage, **Ring** uses a circular gauge, and **Compact** puts the percentage and power status on one line. |
 
-### Optional calendar sync (development build)
+### Optional calendar sync
 
-In **Edit Widgets**, enable **Calendar** and choose **Calendar Sync… → Connect Apple Calendar**. Grant full calendar access when prompted, then check the calendars you want. RupaClock only reads dates. It never creates or edits events. Changes to calendar selection take effect immediately.
+In **Edit Widgets**, enable **Calendar** and choose **Calendar Sync… → Connect Apple Calendar**. Grant full calendar access when prompted, then check the calendars you want. RupaClock uses read-only sync. It never creates or edits events. Changes to calendar selection take effect immediately.
 
-A dot marks days with events in **Month**, **Week** and **Today**. Event titles stay off the desktop. Manage events in Apple Calendar. Choose **Calendar Sync… → Disconnect** to clear the selection.
+A dot marks days with events in **Month**, **Week** and **Today**. The widgets show dates and dots only. Manage events in Apple Calendar. Choose **Calendar Sync… → Disconnect** to clear the selection.
+
+### Today’s Agenda
+
+Choose **Today’s Agenda** from the menu bar or **Edit Widgets → Calendar Sync** for a 20-second summary on the calendar’s display. Scroll to see more than five events. Click × to dismiss early. The popup uses your calendar text color, shows all-day events first and marks ongoing events **Now**.
+
+For an optional daily reminder, enable **Show agenda at 9 AM** under **Calendar Sync**, then click **Done**. While RupaClock is running with Calendar enabled, the reminder appears once per local day with events. Starting or waking after 9 AM catches up that day. Empty days stay quiet.
+
+The popup displays event titles and times from selected calendars, including during screen sharing. RupaClock reads titles for the popup only and keeps them in memory. Disconnecting disables the reminder.
 
 ## How it works
 
-The clock follows system language, time zone and time format. One timer schedules the next minute change. When only the calendar needs time updates, the timer waits for local midnight. The calendar follows the local date and system week start. Calendar sync refreshes when macOS reports changes.
+The clock follows system language, time zone and time format. One timer schedules the next minute change. When only the calendar needs time updates, the timer waits for local midnight or the enabled morning reminder. The calendar follows the local date and system week start. Calendar sync refreshes when macOS reports changes.
 
 The battery widget listens for macOS power notifications while enabled. Battery-only mode uses no app timer. RupaClock stops monitoring power when you hide Battery and pauses updates during display sleep. It refreshes after wake and relevant system changes.
 
@@ -105,6 +114,7 @@ RupaClock keeps the original Desktop Clock settings directory so upgrades preser
 | File | Responsibility |
 | --- | --- |
 | [Rust core](src/main.rs) | Settings validation and storage, face rows, sizing, bounds, minute timing and unit tests |
+| [Today’s Agenda](src/Today.h) | Read-only daily popup and reminder timing |
 | [Calendar sync](src/CalendarSync.h) | EventKit permissions and background reads for visible dates |
 | [Widget views](src/Widgets.h) | Shared drag handling, calendar grid and internal battery readings |
 | [Orbit lettering](src/Orbit.h) | Scalable weekday, date and time outlines cached per row |
@@ -128,7 +138,7 @@ When changing the Rust interface, keep the C declarations and Rust field order a
 
 Run `cargo test --locked` with Cargo on PATH or use `./build.sh`. Eight Rust tests cover clock-only upgrades, all seven visibility combinations, settings round trips and malformed input, edge clamping, long weekdays, all size options, face row mapping and minute boundaries. The build script also runs [native Orbit tests](tests/orbit.m) for English and German weekday and month names, separators, 12-hour and 24-hour times, digit spacing and unsupported text.
 
-Run [the widget integration test](tests/widgets.sh) with `./tests/widgets.sh` in a logged-in Mac session. It briefly opens native windows with isolated settings. It checks leap day, battery states, clock-only upgrades, all seven visibility combinations, independent styles, week boundaries, event markers across daylight saving changes, save and cancel, sleep and timer behavior.
+Run [the widget integration test](tests/widgets.sh) with `./tests/widgets.sh` in a logged-in Mac session. It briefly opens native windows with isolated settings. It checks leap day, battery states, clock-only upgrades, all seven visibility combinations, independent styles, week boundaries, event markers across daylight saving changes, agenda layout and timing, save and cancel, sleep and timer behavior.
 
 Check these behaviors on macOS before release.
 

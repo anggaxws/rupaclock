@@ -8,7 +8,7 @@ fi
 mkdir -p target
 rustc --edition 2021 --crate-type staticlib -A dead_code src/main.rs -o target/liblayout.a
 clang -mmacosx-version-min=11.0 -fobjc-arc -Wall tests/widgets.m target/liblayout.a -framework EventKit -framework AppKit -framework Foundation \
-    -framework IOKit -framework CoreGraphics -framework Security -o target/widgets-test
+    -framework QuartzCore -framework IOKit -framework CoreGraphics -framework Security -o target/widgets-test
 tmp=$(mktemp -d "$PWD/target/widget-test.XXXXXXXX")
 settings="$tmp/Library/Application Support/DesktopClock"
 mkdir -p "$settings"

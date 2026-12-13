@@ -67,6 +67,38 @@ static void checkMarkers(void) {
     assert(days.count==1 && [days containsObject:next]);
 }
 
+static void checkToday(void) {
+    NSCalendar *cal=NSCalendar.currentCalendar;
+    NSDate *now=NSDate.date;
+    NSDate *morning=briefingTime(cal,now,nil);
+    assert([cal component:NSCalendarUnitHour fromDate:morning]==9);
+    assert(!briefingTime(cal,now,morning));
+    NSDate *tomorrow=[cal dateByAddingUnit:NSCalendarUnitDay value:1 toDate:now options:0];
+    assert([cal isDate:briefingTime(cal,tomorrow,morning) inSameDayAsDate:tomorrow]);
+    NSDate *end=[now dateByAddingTimeInterval:3600];
+    assert([agendaTime(now,end,NO,now) isEqual:@"Now"]);
+    assert([agendaTime(now,end,YES,now) isEqual:@"All day"]);
+    assert(![agendaTime(now,end,NO,end) isEqual:@"Now"]);
+    TodayPopup *popup=[TodayPopup new];
+    NSMutableArray *rows=[NSMutableArray array];
+    for (NSString *title in @[@"Anniversary",@"Team check-in",@"Lunch with Mia",@"Project review",
+                              @"Dentist",@"Dinner with friends"]) {
+        NSDate *start=[now dateByAddingTimeInterval:((NSInteger)rows.count-1)*3600];
+        [rows addObject:@{@"title":title,@"allDay":@(!rows.count),@"start":start,
+                          @"end":[start dateByAddingTimeInterval:3600]}];
+    }
+    NSScreen *screen=NSScreen.screens.firstObject;
+    [popup present:rows message:nil screen:screen light:NO];
+    assert(popup.panel.visible && !popup.panel.keyWindow && popup.timeout.valid);
+    assert(NSContainsRect(screen.visibleFrame,popup.panel.frame));
+    NSScrollView *list=(NSScrollView *)popup.panel.contentView.subviews.lastObject;
+    assert(list.documentView.subviews.count==12 && NSHeight(list.documentView.frame)>NSHeight(list.frame));
+    [popup present:nil message:@"Nothing scheduled today." screen:screen light:YES];
+    assert(NSHeight(popup.panel.frame)<100);
+    [popup.timeout fire];
+    assert(!popup.panel && !popup.timeout);
+}
+
 int main(void) {
     @autoreleasepool {
         assert(strstr(getenv("HOME"),"/target/widget-test."));
@@ -75,6 +107,7 @@ int main(void) {
         checkBattery();
         checkMonth();
         checkMarkers();
+        checkToday();
         Clock *c=[Clock new];
         [c applicationDidFinishLaunching:[NSNotification notificationWithName:NSApplicationDidFinishLaunchingNotification object:NSApp]];
         assert(preview(ClockView.class).ignoresMouseEvents && !preview(MonthView.class));
@@ -146,6 +179,6 @@ int main(void) {
         [c wake:nil];
         assert([c valueForKey:@"timer"]);
         [c applicationWillTerminate:[NSNotification notificationWithName:NSApplicationWillTerminateNotification object:NSApp]];
-        puts("PASS: calendar markers, battery states, calendar, upgrade, visibility, save, cancel and scheduling");
+        puts("PASS: today popup, calendar markers, battery states, calendar, upgrade, visibility, save, cancel and scheduling");
     }
 }
