@@ -124,6 +124,7 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     ClockView *view;
     NSPanel *panel;
     NSStatusItem *status;
+    NSButton *showMenuIcon;
     NSSegmentedControl *face,*size,*color;
     NSTimer *timer;
     Settings saved,draft;
@@ -205,6 +206,9 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
         }];
         return;
     }
+    // Commit the menu preference only after the clock settings were saved.
+    status.visible=showMenuIcon.state==NSControlStateValueOn;
+    [NSUserDefaults.standardUserDefaults setBool:!status.visible forKey:@"HideMenuIcon"];
     saved=result;
     configured=YES;
     [self showDesktopClock];
@@ -213,6 +217,7 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     if (!editing) {
         editing=YES;
         draft=configured?saved:centered((Settings){.size=1},NSScreen.screens.firstObject);
+        showMenuIcon.state=status.visible ? NSControlStateValueOn : NSControlStateValueOff;
         face.selectedSegment=draft.face;
         size.selectedSegment=draft.size;
         color.selectedSegment=draft.color;
@@ -242,7 +247,7 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     return picker;
 }
 - (void)setupPanel {
-    panel=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,380,230)
+    panel=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,380,292)
         styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
     panel.title=@"Desktop Clock";
     panel.delegate=self;
@@ -250,11 +255,22 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     panel.level=NSFloatingWindowLevel+1;
     NSTextField *hint=[NSTextField labelWithString:@"Drag the clock to place it on your desktop."];
     hint.textColor=NSColor.secondaryLabelColor;
-    hint.frame=NSMakeRect(22,192,340,20);
+    hint.frame=NSMakeRect(22,254,340,20);
     [panel.contentView addSubview:hint];
-    face=[self picker:@"Face" options:@[@"Stencil",@"Editorial",@"Compact"] y:151];
-    size=[self picker:@"Size" options:@[@"Small",@"Medium",@"Large"] y:111];
-    color=[self picker:@"Text" options:@[@"White",@"Black"] y:71];
+    face=[self picker:@"Face" options:@[@"Stencil",@"Editorial",@"Compact"] y:213];
+    size=[self picker:@"Size" options:@[@"Small",@"Medium",@"Large"] y:173];
+    color=[self picker:@"Text" options:@[@"White",@"Black"] y:133];
+    showMenuIcon=[NSButton checkboxWithTitle:@"Show clock icon in menu bar" target:nil action:NULL];
+    showMenuIcon.frame=NSMakeRect(20,96,238,24);
+    [panel.contentView addSubview:showMenuIcon];
+    NSButton *quit=[NSButton buttonWithTitle:@"Quit App" target:NSApp action:@selector(terminate:)];
+    quit.frame=NSMakeRect(269,91,95,34);
+    [panel.contentView addSubview:quit];
+    NSTextField *restore=[NSTextField labelWithString:@"Reopen Desktop Clock in Finder to edit or quit."];
+    restore.font=[NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+    restore.textColor=NSColor.secondaryLabelColor;
+    restore.frame=NSMakeRect(22,68,340,20);
+    [panel.contentView addSubview:restore];
     NSButton *reset=[NSButton buttonWithTitle:@"Reset Position" target:self action:@selector(reset:)];
     NSButton *cancel=[NSButton buttonWithTitle:@"Cancel" target:self action:@selector(cancel:)];
     NSButton *done=[NSButton buttonWithTitle:@"Done" target:self action:@selector(done:)];
@@ -312,6 +328,7 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     [center addObserver:self selector:@selector(wake:) name:NSWorkspaceScreensDidWakeNotification object:nil];
     [center addObserver:self selector:@selector(wake:) name:NSWorkspaceDidWakeNotification object:nil];
     configured=load_settings(&saved);
+    status.visible=!configured || ![NSUserDefaults.standardUserDefaults boolForKey:@"HideMenuIcon"];
     if (configured) [self showDesktopClock]; else [self edit:nil];
 }
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)flag {

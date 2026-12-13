@@ -19,6 +19,12 @@ During editing the preview sits above ordinary windows. Once saved, it moves beh
 3. Choose **Done** or press Return to save. To discard changes, press Escape, choose **Cancel** or close the panel. Canceling the initial setup hides the unsaved preview.
 4. To edit again, choose **Edit Clock** from the clock icon in the menu bar or reopen the running app. Choose **Quit Desktop Clock** to stop it. Quitting discards pending edits.
 
+## Hide the menu bar icon
+
+Desktop Clock already stays out of the Dock. To hide its menu bar icon too, open **Edit Clock**, clear **Show clock icon in menu bar** and choose **Done**. The desktop clock keeps running. The app remembers your choice in macOS preferences across launches.
+
+To restore the icon, double-click **Desktop Clock.app** in Finder while the clock is running, check the box and choose **Done**. You can also choose **Quit App** directly in the editor. Cancel leaves the icon unchanged.
+
 ## Build and launch
 
 On a Mac with Xcode Command Line Tools and stable Rust installed, run these commands from the repository root.
