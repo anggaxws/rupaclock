@@ -7,6 +7,8 @@ if [ -x .tools/cargo/bin/cargo ]; then
 fi
 export MACOSX_DEPLOYMENT_TARGET=11.0
 cargo test --locked
+clang -fobjc-arc -framework AppKit -framework Foundation tests/orbit.m -o target/test-orbit
+target/test-orbit
 cargo build --locked --release
 app="target/Desktop Clock.app"
 mkdir -p "$app/Contents/MacOS"

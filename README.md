@@ -2,7 +2,7 @@
 
 Desktop Clock shows your local date and time directly on the wallpaper. Drag the clock into place, then click through it to use the desktop. It runs offline as a menu bar app with no account or third-party runtime dependencies.
 
-- Choose **Orbit** for geometric weekday lettering, **Stencil** for cutout capitals, **Editorial** for a large serif time or **Compact** for a single line.
+- Choose **Orbit** for geometric lettering across the weekday, date and time, **Stencil** for cutout capitals, **Editorial** for a large serif time or **Compact** for a single line.
 - Pick small, medium or large text in white or black.
 - Place one clock on any connected display and restore its settings on the next launch.
 
@@ -45,7 +45,7 @@ You can also double-click **Desktop Clock.app** in `target` after building. Quit
 | The clock is hidden or hard to see | Open **Edit Clock**, reset the position and choose a contrasting text color. |
 | Setup appears again | Missing, invalid or unreadable preferences trigger first setup. Check the settings file and its permissions. |
 | Saving fails | Check write access to the settings directory. Choose **Retry** to save again or **Cancel** to return to the previous state. |
-| Weekday letters look different in another language | Orbit uses custom outlines for supported capitals, including all English and German weekdays. If a letter is unavailable, the whole weekday uses the standard font. Stencil cuts apply only to ASCII weekdays. |
+| Weekday letters look different in another language | Orbit covers English and German weekdays and months, digits 0–9, AM/PM and common separators. If a character is unavailable, only that row uses the standard font. Stencil cuts apply only to ASCII weekdays. |
 
 Preferences live in `~/Library/Application Support/DesktopClock/settings`. To start fresh, quit the app, move that file to a backup location and reopen the app. To uninstall, quit and remove the app bundle. Keep the settings file if you want to reuse your layout.
 
@@ -54,7 +54,7 @@ Preferences live in `~/Library/Application Support/DesktopClock/settings`. To st
 | File | Responsibility |
 | --- | --- |
 | [Rust core](src/main.rs) | Settings validation and storage, face rows, sizing, bounds, minute timing and unit tests |
-| [Orbit lettering](src/Orbit.h) | Scalable weekday outlines cached until the label or face changes |
+| [Orbit lettering](src/Orbit.h) | Scalable weekday, date and time outlines cached per row |
 | [AppKit integration](src/Clock.m) | Native windows, menu, keyboard and mouse input, accessibility, localized text, drawing and system notifications |
 | [Cargo manifest](Cargo.toml) and [lockfile](Cargo.lock) | Package metadata, release optimization and locked dependency versions |
 | [Build script](build.rs) | Compile Objective-C with Clang and link AppKit, Foundation and CoreGraphics into the Rust executable |
@@ -71,7 +71,7 @@ When changing the Rust interface, keep the C declarations and Rust field order a
 
 ### Tests and manual checks
 
-Run `cargo test --locked` with Cargo on PATH or use `./build.sh`. Six tests cover settings round trips and malformed input, edge clamping, long weekdays, all size options, face row mapping and minute boundaries.
+Run `cargo test --locked` with Cargo on PATH or use `./build.sh`. Six tests cover settings round trips and malformed input, edge clamping, long weekdays, all size options, face row mapping and minute boundaries. The build script also runs [native Orbit tests](tests/orbit.m) for English and German weekday and month names, separators, 12-hour and 24-hour times, digit spacing and unsupported text.
 
 Check these behaviors on macOS before release.
 

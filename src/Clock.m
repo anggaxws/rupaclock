@@ -44,8 +44,7 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
 @property(copy) NSArray<NSNumber *> *positions;
 @property NSSize natural;
 @property BOOL stencil;
-@property(strong) NSBezierPath *orbit;
-@property(copy) NSString *orbitLabel;
+@property(strong) NSMutableDictionary<NSNumber *, NSBezierPath *> *outlines;
 @property(copy) void (^moveCenter)(NSPoint);
 @property NSPoint offset;
 @end
@@ -75,12 +74,8 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     [self setAccessibilityRole:NSAccessibilityStaticTextRole];
     [self setAccessibilityLabel:[NSString stringWithFormat:@"%@, %@",full,time]];
     NSMutableArray *rows=[NSMutableArray array], *positions=[NSMutableArray array];
-    // Reuse the weekday outline between minute changes.
-    NSString *label=s.face==3 ? strings[0] : nil;
-    if (label!=self.orbitLabel && ![label isEqualToString:self.orbitLabel]) {
-        self.orbitLabel=label;
-        self.orbit=label ? orbitWeekday(label) : nil;
-    }
+    if (s.face!=3) self.outlines=nil;
+    else if (!self.outlines) self.outlines=[NSMutableDictionary dictionary];
     double width=0, height=6;
     Line l;
     for (unsigned i=0; face_line(s.face,i,&l); i++) {
@@ -91,10 +86,17 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
         NSDictionary *attrs=@{NSFontAttributeName:font,NSKernAttributeName:@(l.tracking),
             NSForegroundColorAttributeName:s.color?NSColor.blackColor:NSColor.whiteColor};
         NSAttributedString *row=[[NSAttributedString alloc] initWithString:strings[l.source] attributes:attrs];
+        // Only rebuild the Orbit rows whose localized text changed.
+        if (self.outlines && (!self.outlines[@(i)] || i>=self.rows.count ||
+                              ![self.rows[i].string isEqualToString:row.string])) {
+            CGFloat capHeight=l.source==0 ? 36 : l.source==1 ? 16 : 12;
+            self.outlines[@(i)]=orbitText([row.string uppercaseStringWithLocale:locale],capHeight);
+        }
+        NSBezierPath *outline=self.outlines[@(i)];
         height+=l.gap;
         [positions addObject:@(height)];
         [rows addObject:row];
-        width=MAX(width,ceil(i==0 && self.orbit ? NSWidth(self.orbit.bounds) : row.size.width));
+        width=MAX(width,ceil(outline ? NSWidth(outline.bounds) : row.size.width));
         height+=ceil(row.size.height);
     }
     self.rows=rows;
@@ -110,13 +112,14 @@ static NSString *formatted(NSDate *date,NSString *pattern) {
     for (NSUInteger i=0;i<self.rows.count;i++) {
         NSAttributedString *row=self.rows[i];
         CGFloat x=(self.natural.width-row.size.width)/2, y=[self.positions[i] doubleValue];
-        if (i==0 && self.orbit) {
-            NSRect bounds=self.orbit.bounds;
+        NSBezierPath *outline=self.outlines[@(i)];
+        if (outline) {
+            NSRect bounds=outline.bounds;
             CGContextSaveGState(ctx);
             CGContextTranslateCTM(ctx,self.natural.width/2-NSMidX(bounds),y+row.size.height/2-NSMidY(bounds));
             NSColor *ink=[row attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:NULL];
             [ink setFill];
-            [self.orbit fill];
+            [outline fill];
             CGContextRestoreGState(ctx);
             continue;
         }
