@@ -2,11 +2,23 @@
 
 Desktop Clock shows your local date and time directly on the wallpaper. Drag the clock into place, then click through it to use the desktop. It runs offline as a menu bar app with no account or third-party runtime dependencies.
 
+[**Download Desktop Clock for Mac (.dmg)**](https://github.com/anggaxws/mac-clock-widget/releases/download/v0.1.0/Desktop-Clock-0.1.0-universal.dmg) · [Release notes and checksum](https://github.com/anggaxws/mac-clock-widget/releases/tag/v0.1.0)
+
 ![Orbit showing the weekday, date and time in white over a mountain wallpaper](assets/desktop-clock.png)
 
 - Choose **Orbit** for geometric lettering across the weekday, date and time, **Stencil** for cutout capitals, **Editorial** for a large serif time or **Compact** for a single line.
 - Pick small, medium or large text in white or black.
 - Place one clock on any connected display and restore its settings on the next launch.
+
+## Install on macOS
+
+The same download works with Apple silicon and Intel Macs targeting macOS 11 or later. No Rust installation or Terminal commands are needed.
+
+1. Open the downloaded DMG. If Desktop Clock is already running, quit it first.
+2. Drag **Desktop Clock** onto the **Applications** shortcut and eject the disk image.
+3. Launch **Desktop Clock** from Applications. Choose a face, drag the clock into place and click **Done**.
+
+**First launch** — This build is ad hoc signed and has no Apple notarization. If macOS says it cannot verify the developer, confirm you downloaded the official release. Only if you trust the app, follow [Apple’s guidance](https://support.apple.com/en-us/102445) for **System Settings → Privacy & Security → Open Anyway**.
 
 ## How it works
 
@@ -41,6 +53,17 @@ open "target/Desktop Clock.app"
 The script uses the project-local Rust toolchain in `.tools/cargo/bin` if present, otherwise Cargo on your PATH. It runs the tests, builds an optimized executable for the current Mac, assembles the bundle, validates its property list and verifies the ad hoc signature.
 
 You can also double-click **Desktop Clock.app** in `target` after building. Quit the old copy before testing a rebuild. The deployment target is macOS 11. Testing so far covers one Apple silicon Mac. The local bundle has no Developer ID signature or notarization.
+
+### Build a universal DMG
+
+With the same Rust toolchain as the build script, install both targets and run the packaging script.
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+./package.sh
+```
+
+[package.sh](package.sh) runs the tests, combines both architectures, signs the universal app locally and creates a compressed DMG with an Applications shortcut. It mounts the image read-only to check the signature, architectures and shortcut. The disk image and its SHA-256 checksum appear in `target/`. The [icon generator](packaging/icon.m) draws the app icon during the build.
 
 ## Configuration and troubleshooting
 

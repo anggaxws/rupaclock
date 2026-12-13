@@ -11,7 +11,10 @@ clang -fobjc-arc -framework AppKit -framework Foundation tests/orbit.m -o target
 target/test-orbit
 cargo build --locked --release
 app="target/Desktop Clock.app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" target/Clock.iconset
+clang -fobjc-arc -framework AppKit -framework Foundation -framework CoreGraphics packaging/icon.m -o target/make-icon
+target/make-icon
+iconutil -c icns target/Clock.iconset -o "$app/Contents/Resources/Clock.icns"
 cp Info.plist "$app/Contents/"
 cp target/release/desktop-clock "$app/Contents/MacOS/desktop-clock.new"
 mv -f "$app/Contents/MacOS/desktop-clock.new" "$app/Contents/MacOS/desktop-clock"
